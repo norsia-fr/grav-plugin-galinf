@@ -69,6 +69,11 @@ the install, then turn it back on; installing from the file avoids that.
 To update, install the new release the same way: settings, index,
 thumbnails and comments are kept.
 
+Updating from version 2.1.0 or older: the index is not carried over (it
+was kept in `user/data/gallery-index/`, a folder you can then delete).
+Comments and thumbnails are kept. Run **Run all** in the **Maintenance**
+tab to rebuild the index.
+
 ## After installing: three steps
 
 The plugin does nothing until you tell it which pages to use: **no page is
@@ -233,14 +238,6 @@ articles that are not published yet.
 
 To check: `https://your-site/user/data/galinf/gallery.sqlite` must answer
 403 (or 404), never download a file.
-
-<!-- LEGACY 2.1.0: paragraph to remove in 3.0 -->
-Up to version 2.1.0 the index database was in `user/data/gallery-index/`. It
-is moved to `user/data/galinf/` by itself, the first time the gallery is
-opened after the update, without a reindex (index, random order, comment
-counters kept); the old folder is then removed. If the move fails (disk
-quota, folder not writable), the gallery keeps using the old file, logs a
-warning in `logs/grav.log` and tries again at most once an hour.
 
 ## Uninstalling
 

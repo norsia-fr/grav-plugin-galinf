@@ -9,9 +9,7 @@ use Grav\Common\Grav;
 /**
  * Keeps the plugin's private data folder out of reach over HTTP:
  * `user/data/galinf/`, which holds the index database (`gallery.sqlite`, with
- * its `-wal`/`-shm` companion files) and the comments. Also the folder of
- * versions up to 2.1.0 (`user/data/gallery-index/`) as long as it exists
- * (LEGACY 2.1.0, remove in 3.0).
+ * its `-wal`/`-shm` companion files) and the comments.
  *
  * Grav 2's own `.htaccess` (and its Nginx sample) already refuse everything
  * under `user/data/`. But a site upgraded from Grav 1.7 usually keeps its

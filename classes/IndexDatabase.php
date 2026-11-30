@@ -17,19 +17,14 @@ use SQLite3;
 class IndexDatabase
 {
     private string $path;
-    private ?string $legacyPath;   // LEGACY 2.1.0 (remove in 3.0)
     private ?SQLite3 $db = null;
 
     /**
-     * @param string      $path       the database file
-     * @param string|null $legacyPath where an older version kept it: moved
-     *                                to $path the first time it is opened
-     *                                (LEGACY 2.1.0, remove in 3.0)
+     * @param string $path the database file
      */
-    public function __construct(string $path, ?string $legacyPath = null)
+    public function __construct(string $path)
     {
         $this->path = $path;
-        $this->legacyPath = $legacyPath;
     }
 
     /**
@@ -38,9 +33,8 @@ class IndexDatabase
      * web server never serves, see PrivateFolder). Single entry point:
      * plugin, service, API and CLI.
      *
-     * Up to 2.1.0 it was in user/data/gallery-index/: moved from there by
-     * itself the first time it is opened (see moveLegacy; LEGACY 2.1.0, the
-     * second argument goes in 3.0).
+     * Up to 2.1.0 it was in user/data/gallery-index/; since 3.0 it is no
+     * longer moved from there (a fresh index, rebuilt with "Run all").
      *
      * The old `db_path` option is no longer read: a path chosen in the
      * configuration could put the database where the web server serves it,
@@ -54,161 +48,12 @@ class IndexDatabase
         }
         $data = rtrim($data, '/');
 
-        return new self($data . '/galinf/gallery.sqlite', $data . '/gallery-index/gallery.sqlite');
+        return new self($data . '/galinf/gallery.sqlite');
     }
 
     public function path(): string
     {
         return $this->path;
-    }
-
-    /* ==== LEGACY 2.1.0 — BEGIN ========================================
-     * Move of the database from user/data/gallery-index/ (versions up to
-     * 2.1.0) to user/data/galinf/. Kept for the whole 2.x branch: a site can
-     * skip versions and install a later 2.x straight from 2.1.0; without
-     * this code it would start on an empty index. Costs one file check per
-     * request once the move is done.
-     *
-     * To remove in 3.0 (CHANGELOG: "from a version older than 2.1.1, update
-     * to the last 2.x first"): everything between BEGIN and END, the
-     * `$legacyPath` property and constructor argument, the second argument
-     * in fromConfig(), the LEGACY 2.1.0 blocks of connect() and of
-     * ReindexService::removeData(), the mention in PrivateFolder and the
-     * paragraph "Up to version 2.1.0…" of the README.
-     * `grep -rn "LEGACY 2.1.0"` finds every place.
-     * ==================================================================== */
-
-    /** Where versions up to 2.1.0 kept the database (null: none). */
-    public function legacyPath(): ?string
-    {
-        return $this->legacyPath;
-    }
-
-    /**
-     * Moves the database of a version up to 2.1.0 to its current place,
-     * without a reindex (index, shuffle, comment counters, limits kept).
-     *
-     * Several requests can arrive at once: the first one takes a file lock
-     * and moves; the others wait, then find the new file and use it. The new
-     * code never opens the old file otherwise, so nothing writes to it while
-     * it is copied. The copy goes through SQLite's backup API (it includes
-     * what is still in the `-wal` file), into a temporary file renamed at
-     * the end: the new file only appears complete.
-     *
-     * On failure (disk quota, folder not writable, file locks not supported),
-     * the old file is left as it was and keeps being used. A dated marker
-     * next to it (MOVE_FAILED) makes the following requests use it directly
-     * for an hour, with neither a new attempt nor a log line: on a shared
-     * host, a lasting failure must not cost a full copy of the database and
-     * a warning on every visit. Retried at most once an hour.
-     */
-    private function moveLegacy(): void
-    {
-        $legacy = (string) $this->legacyPath;
-        if ($this->moveFailedRecently()) {
-            $this->path = $legacy;
-            return;
-        }
-
-        if (!is_dir(\dirname($this->path))) {
-            $this->useLegacy('could not create ' . \dirname($this->path));
-            return;
-        }
-
-        $lockFile = $this->path . '.moving.lock';
-        $lock = @fopen($lockFile, 'c');
-        if ($lock === false || !flock($lock, LOCK_EX)) {
-            $this->useLegacy('could not take the move lock');
-            if ($lock !== false) {
-                fclose($lock);
-            }
-            return;
-        }
-
-        $tmp = $this->path . '.moving';
-        try {
-            clearstatcache();
-            if (is_file($this->path) || !is_file($legacy)) {
-                return;   // moved by another request in the meantime
-            }
-            if ($this->moveFailedRecently()) {
-                // failed in the request we were waiting for: no new attempt
-                $this->path = $legacy;
-                return;
-            }
-
-            @unlink($tmp);
-            $src = new SQLite3($legacy);
-            $src->busyTimeout(5000);
-            $dst = new SQLite3($tmp);
-            $copied = $src->backup($dst);
-            $error = $copied ? '' : $src->lastErrorMsg();
-            $dst->close();
-            $src->close();   // last connection: SQLite folds the -wal file back in
-            if (!$copied) {
-                throw new RuntimeException('copy failed: ' . $error);
-            }
-            if (!@rename($tmp, $this->path)) {
-                throw new RuntimeException('could not rename the copy');
-            }
-
-            foreach ([$legacy, $legacy . '-wal', $legacy . '-shm', $legacy . self::MOVE_FAILED] as $file) {
-                if (is_file($file)) {
-                    @unlink($file);
-                }
-            }
-            PrivateFolder::removeIfEmpty(\dirname($legacy));
-            self::log('info', 'galinf: index database moved to ' . $this->path);
-        } catch (\Throwable $e) {
-            @unlink($tmp);
-            $this->useLegacy($e->getMessage());
-        } finally {
-            flock($lock, LOCK_UN);
-            fclose($lock);
-            clearstatcache();
-            if (is_file($this->path)) {
-                @unlink($lockFile);   // nobody will need it again
-            }
-        }
-    }
-
-    /** Suffix of the marker left next to the old file after a failed move. */
-    public const MOVE_FAILED = '.move-failed';
-
-    /** Delay before a failed move is tried again (s). */
-    private const MOVE_RETRY = 3600;
-
-    private function moveFailedRecently(): bool
-    {
-        clearstatcache();
-        $mtime = @filemtime($this->legacyPath . self::MOVE_FAILED);
-
-        return $mtime !== false && $mtime > time() - self::MOVE_RETRY;
-    }
-
-    /**
-     * The move failed: this request keeps working on the old file, and the
-     * marker puts off the next attempt (see moveLegacy).
-     */
-    private function useLegacy(string $why): void
-    {
-        self::log('warning', 'galinf: could not move the index database (' . $why . '); still using '
-            . $this->legacyPath . ', next attempt in an hour');
-        if ($this->legacyPath !== null && is_file($this->legacyPath)) {
-            @touch($this->legacyPath . self::MOVE_FAILED);
-            $this->path = $this->legacyPath;
-        }
-    }
-
-    /* ==== LEGACY 2.1.0 — END ========================================== */
-
-    private static function log(string $level, string $message): void
-    {
-        try {
-            Grav::instance()['log']->{$level}($message);
-        } catch (\Throwable $e) {
-            error_log($message);
-        }
     }
 
     /**
@@ -228,30 +73,13 @@ class IndexDatabase
             );
         }
 
-        // LEGACY 2.1.0 (remove in 3.0): database of a version up to 2.1.0,
-        // not moved yet. In 3.0, $pending is false and goes, with the
-        // protection of the old folder and the call to moveLegacy() below.
-        $pending = $this->legacyPath !== null && !is_file($this->path) && is_file($this->legacyPath);
-
         $dir = \dirname($this->path);
         if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
-            if (!$pending) {
-                throw new RuntimeException("Could not create the index folder: {$dir}");
-            }
-            // otherwise the old file keeps working (moveLegacy)
-        } else {
-            // Deny-all .htaccess in the private folders (sites still on Grav
-            // 1.7's server rules would otherwise serve gallery.sqlite).
-            PrivateFolder::protect($dir);
+            throw new RuntimeException("Could not create the index folder: {$dir}");
         }
-        // LEGACY 2.1.0 (remove in 3.0)
-        if ($this->legacyPath !== null && is_dir(\dirname($this->legacyPath))) {
-            PrivateFolder::protect(\dirname($this->legacyPath));
-        }
-        if ($pending) {
-            $this->moveLegacy();
-        }
-        // LEGACY 2.1.0 — end
+        // Deny-all .htaccess in the private folder (sites still on Grav 1.7's
+        // server rules would otherwise serve gallery.sqlite).
+        PrivateFolder::protect($dir);
 
         $this->db = new SQLite3($this->path);
         $this->db->busyTimeout(5000);
@@ -269,12 +97,85 @@ class IndexDatabase
     }
 
     /**
-     * Creates the tables and indexes if they do not exist (idempotent).
+     * Version of the schema this code writes, kept in the database itself
+     * (`PRAGMA user_version`, 0 for a database that has none yet).
+     *
+     * 1 = schema of 2.1.x/3.0.0. A database of 2.1.1 or 2.1.2 (the only ones
+     * found in user/data/galinf/) already has every column: it is only
+     * stamped 1, nothing else changes.
+     *
+     * To change the schema: raise this number and add a step
+     * `if ($version < N) { ... }` at the end of upgradeSchema(), and put the
+     * same change in createSchema() for new databases.
+     */
+    private const SCHEMA_VERSION = 1;
+
+    /**
+     * Brings the schema up to date. Called on every connection: once the
+     * database is current, this costs one read of its version and nothing
+     * else.
      */
     public function migrate(): void
     {
         $db = $this->db ?? $this->connect();
+        // A newer version than this code (plugin downgraded): left alone.
+        if ((int) $db->querySingle('PRAGMA user_version') >= self::SCHEMA_VERSION) {
+            return;
+        }
 
+        // Several requests may arrive at once: the first one takes the write
+        // lock, the others wait (busyTimeout), then read the version again
+        // and find nothing left to do.
+        $db->exec('BEGIN IMMEDIATE');
+        try {
+            $version = (int) $db->querySingle('PRAGMA user_version');
+            if ($version < self::SCHEMA_VERSION) {
+                $this->upgradeSchema($db, $version);
+                $db->exec('PRAGMA user_version = ' . self::SCHEMA_VERSION);
+            }
+            $db->exec('COMMIT');
+        } catch (\Throwable $e) {
+            $db->exec('ROLLBACK');
+            throw $e;
+        }
+    }
+
+    /**
+     * Steps from $version to SCHEMA_VERSION, inside migrate()'s transaction.
+     */
+    private function upgradeSchema(SQLite3 $db, int $version): void
+    {
+        if ($version < 1) {
+            // New database, or one of 2.1.x (no version yet, every table
+            // and column already there): IF NOT EXISTS makes this a no-op
+            // for the latter.
+            $this->createSchema($db);
+        }
+    }
+
+    /**
+     * The whole schema, as of SCHEMA_VERSION (every statement IF NOT EXISTS).
+     */
+    private function createSchema(SQLite3 $db): void
+    {
+        // Columns in the order a 2.1.x database has them (several were added
+        // to it over time): same structure whatever the database's age.
+        //  - folder_sort: "Admin manual order" sort key (normalized folder
+        //    prefixes, see Indexer::folderSortKey);
+        //  - comments_count, last_comment_at: comment cache (source of truth:
+        //    the galinf-comments Flex directory): number of APPROVED
+        //    comments + date of the last comment (even pending, for the
+        //    moderation round);
+        //  - hide_article, hide_global: per-image hiding, decided by a tag in
+        //    the `.meta.yaml` (see Indexer::hiddenFlags), resolved at
+        //    INDEXING time, never on the fly: the feed only reads the index;
+        //  - publish_at, unpublish_at: scheduled publishing (the article's
+        //    start and end dates), NULL = no date, filtered on EVERY request
+        //    by live();
+        //  - rnd: precomputed shuffle ("random" order, shared mode): a random
+        //    key per image, indexed, so that a batch costs the same whatever
+        //    the size of the gallery. Every image indexed gets its own key
+        //    (replaceArticle), and reshuffle() draws them all again.
         $db->exec(<<<'SQL'
             CREATE TABLE IF NOT EXISTS images (
                 id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -288,41 +189,16 @@ class IndexDatabase
                 sort_in_article INTEGER DEFAULT 0,
                 animated        INTEGER DEFAULT 0,
                 folder_sort     TEXT    NOT NULL DEFAULT '',
+                comments_count  INTEGER DEFAULT 0,
+                last_comment_at INTEGER DEFAULT 0,
+                hide_article    INTEGER DEFAULT 0,
+                hide_global     INTEGER DEFAULT 0,
+                publish_at      INTEGER,
+                unpublish_at    INTEGER,
+                rnd             INTEGER,
                 UNIQUE(image_path)
             );
         SQL);
-
-        // Soft migrations for a database created before these columns were
-        // added.
-        $this->addColumnIfMissing('images', 'thumb_path', 'TEXT');
-        $this->addColumnIfMissing('images', 'animated', 'INTEGER DEFAULT 0');
-        // "Admin manual order" sort key (normalized folder prefixes, see
-        // Indexer::folderSortKey). Empty until the article has been reindexed
-        // with a version >= 1.6.0.
-        $this->addColumnIfMissing('images', 'folder_sort', "TEXT NOT NULL DEFAULT ''");
-        // Comment cache (source of truth: the galinf-comments Flex
-        // directory): number of APPROVED comments + date of the last comment
-        // (even pending, for the moderation round).
-        $this->addColumnIfMissing('images', 'comments_count', 'INTEGER DEFAULT 0');
-        $this->addColumnIfMissing('images', 'last_comment_at', 'INTEGER DEFAULT 0');
-        // Per-image hiding, decided by a tag in the `.meta.yaml` (see
-        // Indexer::hiddenFlags). Resolved at INDEXING time, never on the fly:
-        // the feed only reads the index. Default 0 = visible, so rows indexed
-        // before these columns were added stay visible.
-        $this->addColumnIfMissing('images', 'hide_article', 'INTEGER DEFAULT 0');
-        $this->addColumnIfMissing('images', 'hide_global', 'INTEGER DEFAULT 0');
-        // Scheduled publishing (the article's start and end dates), NULL = no
-        // date. Filtered on EVERY request by live().
-        $this->addColumnIfMissing('images', 'publish_at', 'INTEGER');
-        $this->addColumnIfMissing('images', 'unpublish_at', 'INTEGER');
-        // Precomputed shuffle ("random" order, shared mode): a random key per
-        // image, indexed, so that a batch costs the same whatever the size of
-        // the gallery. Filled once when the column is created; every image
-        // indexed afterwards gets its own key (replaceArticle), and
-        // reshuffle() draws them all again.
-        if ($this->addColumnIfMissing('images', 'rnd', 'INTEGER')) {
-            $db->exec('UPDATE images SET rnd = ' . self::RANDOM_KEY);
-        }
 
         $db->exec('CREATE INDEX IF NOT EXISTS idx_published_at  ON images(published_at)');
         $db->exec('CREATE INDEX IF NOT EXISTS idx_article_route ON images(article_route)');
@@ -369,25 +245,6 @@ class IndexDatabase
     private const RANDOM_KEY = 'abs(random() % 2147483647)';
 
     /**
-     * Adds a column if it does not exist yet (idempotent migration).
-     *
-     * @return bool true when the column was just added
-     */
-    private function addColumnIfMissing(string $table, string $column, string $type): bool
-    {
-        $db = $this->db ?? $this->connect();
-        $res = $db->query("PRAGMA table_info({$table})");
-        while ($row = $res->fetchArray(SQLITE3_ASSOC)) {
-            if ($row['name'] === $column) {
-                return false;
-            }
-        }
-        $db->exec("ALTER TABLE {$table} ADD COLUMN {$column} {$type}");
-
-        return true;
-    }
-
-    /**
      * Empties the whole index ("Rebuild from scratch", `reindex --clear`):
      * the images table is recreated from scratch. The `meta` table is kept,
      * except the last indexing date: it also holds the log of last runs shown
@@ -398,7 +255,9 @@ class IndexDatabase
         $db = $this->connect();
         $db->exec('DROP TABLE IF EXISTS images');
         $db->exec("DELETE FROM meta WHERE key = 'last_indexed_at'");
-        $this->migrate();
+        // The schema version stays current: the table is recreated directly
+        // (migrate() would see nothing to do).
+        $this->createSchema($db);
     }
 
     /**

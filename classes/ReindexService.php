@@ -402,14 +402,6 @@ class ReindexService
         $db->close();
         $index = false;
         $files = [$path, $path . '-wal', $path . '-shm'];
-        // LEGACY 2.1.0 (remove in 3.0): leftovers of the move (temporary
-        // copy, lock) and the folder of versions up to 2.1.0, if the move
-        // never happened.
-        $legacy = $db->legacyPath();
-        array_push($files, $path . '.moving', $path . '.moving.lock');
-        if ($legacy !== null) {
-            array_push($files, $legacy, $legacy . '-wal', $legacy . '-shm', $legacy . IndexDatabase::MOVE_FAILED);
-        }
         foreach ($files as $file) {
             if (is_file($file)) {
                 $freed += (int) filesize($file);
@@ -419,9 +411,6 @@ class ReindexService
         // Only if nothing but the plugin's own .htaccess is left (the
         // comments share user/data/galinf: it stays while they do).
         PrivateFolder::removeIfEmpty(\dirname($path));
-        if ($legacy !== null) {   // LEGACY 2.1.0 (remove in 3.0)
-            PrivateFolder::removeIfEmpty(\dirname($legacy));
-        }
 
         $comments = null;
         if ($withComments) {

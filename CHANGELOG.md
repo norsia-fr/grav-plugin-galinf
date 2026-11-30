@@ -1,3 +1,12 @@
+# v3.0.0
+## unreleased
+
+1. [](#improved)
+    * **Updating from 2.1.0 or older: the index is not carried over.** The automatic move of the index database from `user/data/gallery-index/` (versions up to 2.1.0) is removed. Comments and thumbnails are kept; run **Run all** in the Maintenance tab to rebuild the index, then delete the old `user/data/gallery-index/` folder. Updating from 2.1.1 or 2.1.2: nothing to do.
+    * **Lighter database opening**: the schema now carries a version number (`PRAGMA user_version`) and is only checked when that number is behind, instead of reading the table structure on every request (about 0.5 ms less per gallery request on a Raspberry Pi).
+2. [](#bugfix)
+    * **Lightbox: Space no longer scrolls the gallery behind it**, nor do Page Up/Down, Home and End (PhotoSwipe leaves these keys alone, so the browser scrolled the page). Unchanged: typing in the comment form, Ctrl/Alt/Cmd combinations, Space on a focused button or link (activates it), and these keys inside the info panel when it holds the focus (they scroll the panel, never past its end).
+
 # v2.1.2
 ## 11/22/2026
 

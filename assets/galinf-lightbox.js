@@ -100,6 +100,50 @@
       window.addEventListener('keydown', guardKeys, true);
       pswp.on('destroy', function () { window.removeEventListener('keydown', guardKeys, true); });
 
+      /* Scrolling keys PhotoSwipe leaves alone (Space, Page Up/Down,
+         Home/End) would scroll the GALLERY behind the lightbox: the overlay
+         itself does not scroll, so the browser falls back on the page.
+         Cancelled (preventDefault only: other listeners, such as an add-on
+         giving Space a role, still receive the key), EXCEPT: typing in a
+         field, Ctrl/Alt/Cmd combinations (the browser's), Space on a focused
+         button or link (activates it, does not scroll), and focus INSIDE a
+         scrollable panel of the lightbox (comments sidebar, reached with
+         Tab) that can still move in that direction: the browser then
+         scrolls that panel. At its end, the key is cancelled too, otherwise
+         the scroll would carry on to the page. A mere click in the panel
+         does not count: the focus stays on the lightbox and the browser
+         would scroll the page (checked in Firefox). */
+      var scrollPanel = function (node) {
+        for (var n = node; n && n !== pswp.element && n.nodeType === 1; n = n.parentNode) {
+          var oy = getComputedStyle(n).overflowY;
+          if (oy === 'auto' || oy === 'scroll') return n;
+        }
+        return null;
+      };
+
+      var guardScroll = function (e) {
+        var k = e.key;
+        var isSpace = k === ' ' || k === 'Spacebar';
+        if (!isSpace && k !== 'PageDown' && k !== 'PageUp' && k !== 'Home' && k !== 'End') return;
+        if (e.defaultPrevented || isTyping(e) || e.ctrlKey || e.altKey || e.metaKey) return;
+
+        var t = e.target;
+        var inside = t && t.nodeType === 1 && t !== pswp.element && pswp.element.contains(t);
+        if (isSpace && inside && t.closest('button, a[href], summary, [role="button"]')) return;
+
+        var panel = inside ? scrollPanel(t) : null;
+        if (panel) {
+          var down = k === 'PageDown' || k === 'End' || (isSpace && !e.shiftKey);
+          var canMove = down
+            ? panel.scrollTop + panel.clientHeight < panel.scrollHeight - 1
+            : panel.scrollTop > 0;
+          if (canMove) return;
+        }
+        e.preventDefault();
+      };
+      window.addEventListener('keydown', guardScroll, true);
+      pswp.on('destroy', function () { window.removeEventListener('keydown', guardScroll, true); });
+
       /* ---- slideshow (order 6: on the left, near the counter) ----
          Delay chosen by the VISITOR (preset menu, remembered in
          localStorage). Manual navigation during playback = timer restart;
