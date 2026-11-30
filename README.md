@@ -593,7 +593,7 @@ which makes loading heavier.
 
 Reindexing **reports** these images, both in the summary of
 `bin/plugin galinf reindex` and in the Maintenance tab of the options
-(count, list, dimensions).
+(count, list, dimensions, reason).
 
 From the box that lists them, each oversized image can be **shrunk in place**
 ("Shrink" button, or checkboxes then "Shrink selection"): it is brought just
@@ -610,6 +610,33 @@ computer and upload it again.
 > and links remain valid. JPEG, PNG and WebP only. If the web server is not
 > allowed to write the file (photo uploaded by FTP under another account),
 > the image is left untouched and the error is shown.
+
+### Images too heavy for PHP's memory
+
+Since Grav 2.2.35, the core also refuses to resize an image that would not
+fit in PHP's `memory_limit` once decoded (about 8 bytes per pixel: some
+190 MB for a 24-megapixel photo), and serves the original instead. This only
+happens with the GD bundled with PHP (official Docker images, PHP compiled
+by hand): with the system's GD (Debian, Ubuntu packages…) or Imagick, the
+memory is not taken from `memory_limit` and nothing is refused.
+
+galinf then **raises `memory_limit` for the time of that one thumbnail**
+(never above 512 MB), and puts it back right after: the original is not
+touched. What is left is listed in the Maintenance tab, and by
+`bin/plugin galinf reindex`, with why:
+
+- the host does not let `memory_limit` be raised, or the image needs more
+  than 512 MB: shrinking it on the server would take at least as much
+  memory, so the list gives the size to shrink it to **on a computer**
+  before replacing it;
+- **abnormal JPEG** (more than 100 scans, a limit of the core whatever the
+  GD): the file is probably damaged or booby-trapped. Nothing is done on the
+  server, where decoding it is precisely the costly part: re-save it on a
+  computer (baseline JPEG) and replace it, or remove it from the article;
+- unknown reason: reindex to try again.
+
+Images that have never had a thumbnail made ("index only" mode) are only
+counted, with a pointer to **Create missing thumbnails**.
 
 To avoid the problem at the source, Admin Next can **shrink images in the
 browser at upload time**. The setting is read from the configuration of the

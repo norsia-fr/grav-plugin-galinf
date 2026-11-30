@@ -10,9 +10,11 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Shrinks in place the images too large for Grav to resize (beyond
- * `system.images.max_pixels`), left without a thumbnail. The originals are
- * REPLACED and their EXIF data is lost.
+ * Shrinks in place the images Grav refused to resize, left without a
+ * thumbnail: beyond `system.images.max_pixels`, or too heavy for the memory
+ * that could be had (Grav 2.2.35+, GD bundled with PHP; size worked out from
+ * what was measured at indexing). The originals are REPLACED and their EXIF
+ * data is lost. The other images without a thumbnail are listed with why.
  *
  *   bin/plugin galinf shrink-oversized [--yes]
  */
@@ -22,7 +24,7 @@ class ShrinkOversizedCommand extends ConsoleCommand
     {
         $this
             ->setName('shrink-oversized')
-            ->setDescription('Shrink in place the images beyond system.images.max_pixels (originals replaced)')
+            ->setDescription('Shrink in place the images Grav refused to resize, too large or too heavy for memory (originals replaced)')
             ->addOption('yes', 'y', InputOption::VALUE_NONE, 'Do not ask for confirmation');
     }
 
@@ -34,25 +36,29 @@ class ShrinkOversizedCommand extends ConsoleCommand
         $this->initializePlugins();
 
         $missing = ReindexService::missingThumbsList(100000);
-        $targets = array_values(array_filter($missing['items'], static fn (array $i): bool => $i['over_limit'] && empty($i['too_large'])));
+        $targets = array_values(array_filter($missing['items'], static fn (array $i): bool => $i['can_shrink']));
         foreach ($missing['items'] as $item) {
-            if (!empty($item['too_large'])) {
-                $io->writeln(sprintf('<comment>!</comment> %s — %d × %d: more than 100 megapixels, too large to be shrunk on the server (shrink it on a computer, then upload it again)', $item['image_path'], $item['width'], $item['height']));
+            if ($item['can_shrink']) {
+                continue;
             }
+            $io->writeln(sprintf('<comment>!</comment> %s — %d × %d: %s', $item['image_path'], $item['width'], $item['height'],
+                !empty($item['too_large'])
+                    ? 'more than 100 megapixels, too large to be shrunk on the server (shrink it on a computer, then upload it again)'
+                    : ReindexService::issueSentence($item, $missing['max_pixels'])));
         }
 
         if (!$targets) {
-            $io->success('No image beyond the limit.');
+            $io->success('No image to shrink.');
             return 0;
         }
 
         foreach ($targets as $item) {
-            $io->writeln(sprintf('   %s — %d × %d → %d × %d', $item['image_path'], $item['width'], $item['height'], $item['target_width'], $item['target_height']));
+            $io->writeln(sprintf('   %s — %d × %d → %d × %d (%s)', $item['image_path'], $item['width'], $item['height'],
+                $item['target_width'], $item['target_height'], ReindexService::issueSentence($item, $missing['max_pixels'])));
         }
         $io->warning(sprintf(
-            '%d image(s) will be shrunk to just under %s MP. The ORIGINALS ARE REPLACED and their EXIF data is lost.',
-            \count($targets),
-            number_format($missing['max_pixels'] / 1000000, 1, '.', '')
+            '%d image(s) will be shrunk to the size shown. The ORIGINALS ARE REPLACED and their EXIF data is lost.',
+            \count($targets)
         ));
         if (!$this->input->getOption('yes') && !$io->confirm('Continue?', false)) {
             return 0;

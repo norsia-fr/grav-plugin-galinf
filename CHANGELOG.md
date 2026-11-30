@@ -1,10 +1,14 @@
 # v3.0.0
 ## unreleased
 
-1. [](#improved)
+1. [](#new)
+    * **Images too heavy for PHP's memory** (Grav 2.2.35+, GD bundled with PHP, e.g. official Docker images): the core now serves the original of an image that would not fit in `memory_limit` once decoded, with no thumbnail. galinf raises `memory_limit` for the time of that one thumbnail (never above 512 MB) and puts it back right after; the original is not touched.
+    * **Why each image has no thumbnail**: the Maintenance tab and `bin/plugin galinf reindex` now give the reason on each line, with a count per reason: beyond `system.images.max_pixels` ("Shrink" offered, as before), too heavy for memory (the host does not let the limit be raised, or more than 512 MB: the size to shrink it to on a computer), abnormal JPEG with more than 100 scans (to re-save on a computer; nothing done on the server), or unknown. Images never processed ("index only" mode) are only counted. `shrink-oversized` lists the same reasons.
+2. [](#improved)
+    * **Shrinking checks memory before decoding**: with the GD bundled with PHP, running out of `memory_limit` is a fatal error (HTTP 500). The shrink now raises the limit to what the core counts, and refuses cleanly ("not enough memory on the server…") when the host does not allow it.
     * **Updating from 2.1.0 or older: the index is not carried over.** The automatic move of the index database from `user/data/gallery-index/` (versions up to 2.1.0) is removed. Comments and thumbnails are kept; run **Run all** in the Maintenance tab to rebuild the index, then delete the old `user/data/gallery-index/` folder. Updating from 2.1.1 or 2.1.2: nothing to do.
     * **Lighter database opening**: the schema now carries a version number (`PRAGMA user_version`) and is only checked when that number is behind, instead of reading the table structure on every request (about 0.5 ms less per gallery request on a Raspberry Pi).
-2. [](#bugfix)
+3. [](#bugfix)
     * **Lightbox: Space no longer scrolls the gallery behind it**, nor do Page Up/Down, Home and End (PhotoSwipe leaves these keys alone, so the browser scrolled the page). Unchanged: typing in the comment form, Ctrl/Alt/Cmd combinations, Space on a focused button or link (activates it), and these keys inside the info panel when it holds the focus (they scroll the panel, never past its end).
 
 # v2.1.2

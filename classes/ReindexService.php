@@ -530,7 +530,7 @@ class ReindexService
      * List of images without a thumbnail for the admin box and the CLI
      * (beyond the first 20 returned with the stats).
      *
-     * @return array{count:int, over_limit:int, max_pixels:int, items:array}
+     * @return array See missingThumbs()
      */
     public static function missingThumbsList(int $limit = 1000): array
     {
@@ -541,9 +541,10 @@ class ReindexService
     }
 
     /**
-     * Shrinks in place indexed images left without a thumbnail because they
-     * exceed `system.images.max_pixels`, then reindexes their articles to
-     * create the thumbnails. THE ORIGINALS ARE REPLACED.
+     * Shrinks in place indexed images left without a thumbnail because the
+     * core refused them (beyond `system.images.max_pixels`, or too heavy for
+     * the memory that could be had: see shrinkBudget), then reindexes their
+     * articles to create the thumbnails. THE ORIGINALS ARE REPLACED.
      *
      * Only a path present in the index is accepted: the caller therefore
      * cannot designate any other file on the server.
@@ -563,6 +564,7 @@ class ReindexService
     public static function shrinkOversized(array $imagePaths, ?callable $progress = null): array
     {
         $maxPixels = (int) Grav::instance()['config']->get('system.images.max_pixels', 25000000);
+        $thumbWidth = Settings::int('thumb_width');
 
         $db = IndexDatabase::fromConfig();
         $db->migrate();
@@ -580,6 +582,10 @@ class ReindexService
                 if ((int) $row['animated'] === 1 || $row['thumb_path'] !== null) {
                     throw new ShrinkError('has_thumb', 'This image already has a thumbnail.');
                 }
+                $budget = self::shrinkBudget($row, $maxPixels, $thumbWidth);
+                if ($budget <= 0) {
+                    throw new ShrinkError('not_shrinkable', 'This image cannot be shrunk on the server.');
+                }
                 $route = (string) $row['article_route'];
                 $page  = $touched[$route] ?? $pages->find($route);
                 if ($page === null) {
@@ -587,7 +593,7 @@ class ReindexService
                 }
 
                 $results[$imagePath] = ['ok' => true]
-                    + ImageShrinker::shrink($page->path() . '/' . basename($imagePath), $maxPixels);
+                    + ImageShrinker::shrink($page->path() . '/' . basename($imagePath), $budget);
                 $touched[$route] = $page;
             } catch (\RuntimeException $e) {
                 // ShrinkError: code translated by the admin; other exception
@@ -613,35 +619,132 @@ class ReindexService
         return $results;
     }
 
+    /** Reasons an image may have no thumbnail, in display order (see IndexDatabase::issueSql). */
+    public const ISSUES = ['pixels', 'memory_cap', 'memory_refused', 'scans', 'unknown'];
+
+    /**
+     * Pixel budget an image without a thumbnail can be shrunk to on the
+     * server, 0 when it cannot:
+     *  - beyond max_pixels: just under max_pixels;
+     *  - too heavy for memory ('memory_refused': the host does not let
+     *    memory_limit be raised; 'memory_cap': beyond the 512 MB ceiling):
+     *    0. Shrinking decodes the whole original first, which takes at least
+     *    as much memory as its thumbnail: what refused the thumbnail would
+     *    refuse the shrink too. The size it should be brought to is still
+     *    worked out (memoryBudget), for the advice to shrink it on a
+     *    computer;
+     *  - JPEG with too many scans, unknown reason: 0.
+     */
+    public static function shrinkBudget(array $row, int $maxPixels, int $thumbWidth): int
+    {
+        $issue = (string) ($row['issue'] ?? $row['thumb_issue'] ?? '');
+        if ($issue === '' && $maxPixels > 0 && (int) $row['width'] > 0
+            && (int) $row['height'] > intdiv($maxPixels, (int) $row['width'])) {
+            $issue = 'pixels';   // a row indexed before 3.0.0
+        }
+
+        return $issue === 'pixels' ? $maxPixels : 0;
+    }
+
+    /**
+     * Why an image of missingThumbs() has no thumbnail, and what to do, in
+     * English (CLI; the admin translates from the same fields).
+     */
+    public static function issueSentence(array $item, int $maxPixels): string
+    {
+        $mb = static fn ($bytes): int => (int) round(((int) $bytes) / 1048576);
+        $elsewhere = 'not enough memory to shrink it here, shrink it on a computer'
+            . (isset($item['target_width']) ? sprintf(' (to %d × %d at most)', $item['target_width'], $item['target_height']) : '')
+            . ', then replace it';
+
+        return match ($item['issue']) {
+            'pixels' => sprintf('beyond the %s MP limit (system.images.max_pixels)',
+                rtrim(rtrim(number_format($maxPixels / 1000000, 1, '.', ''), '0'), '.')),
+            'memory_cap' => sprintf('needs about %d MB to be decoded, galinf does not go beyond %d MB: %s',
+                $mb($item['need']), $mb(ImageMemory::CAP), $elsewhere),
+            'memory_refused' => sprintf('needs about %d MB to be decoded, the server allows %d MB and does not let it be raised: %s',
+                $mb($item['need']), $mb(max(0, (int) $item['left'])), $elsewhere),
+            'scans' => 'abnormal JPEG (more than 100 scans): probably damaged or booby-trapped. Re-save it on a computer '
+                . '(baseline JPEG) and replace it, or remove it from the article',
+            default => 'the thumbnail could not be made (unknown reason): reindex to try again',
+        };
+    }
+
+    /** Pixel budget of a 'memory_*' row: fits in what decoding could have, and under max_pixels. */
+    private static function memoryBudget(array $row, int $maxPixels, int $thumbWidth): int
+    {
+        $left = (int) ($row['left'] ?? $row['thumb_left'] ?? 0);
+        $ext  = strtolower(pathinfo((string) $row['image_path'], PATHINFO_EXTENSION));
+        $fit  = ImageMemory::pixelsThatFit((int) $row['width'], (int) $row['height'], \in_array($ext, ['png', 'gif'], true), $left, $thumbWidth);
+
+        return $maxPixels > 0 ? min($fit, $maxPixels) : $fit;
+    }
+
     /**
      * Images left without a thumbnail (the gallery then serves the
-     * original). Since Grav 2.1.7 the core refuses to resize a source beyond
-     * `system.images.max_pixels`: the failure is silent, hence this report.
+     * original), with why: beyond `system.images.max_pixels` (the core
+     * refuses them since Grav 2.1.7), too heavy for memory_limit (since
+     * 2.2.35, GD bundled with PHP), JPEG with too many scans, or unknown.
+     * The failure is silent in Grav, hence this report.
      *
-     * @return array{count:int, over_limit:int, max_pixels:int, items:array}
+     * @return array{count:int, listed:int, pending:int, by_issue:array<string,int>, over_limit:int, max_pixels:int, memory_cap:int, items:array}
+     *         count: every image without a thumbnail; listed: those with a
+     *         reason (items, up to $limit); pending: never tried ("index
+     *         only" mode, or indexed before 3.0.0), only counted.
      */
     private static function missingThumbs(IndexDatabase $db, int $limit = 20): array
     {
-        $maxPixels = (int) Grav::instance()['config']->get('system.images.max_pixels', 25000000);
+        $maxPixels  = (int) Grav::instance()['config']->get('system.images.max_pixels', 25000000);
+        $thumbWidth = Settings::int('thumb_width');
 
         $items = [];
-        foreach ($db->missingThumbs($limit) as $row) {
-            $row['over_limit'] = $maxPixels > 0 && $row['width'] * $row['height'] > $maxPixels;
+        foreach ($db->missingThumbs($limit, $maxPixels) as $row) {
+            if (!\in_array($row['issue'], self::ISSUES, true)) {
+                $row['issue'] = 'unknown';   // written by a newer version
+            }
+            $pixels = $row['width'] * $row['height'];
+            $row['over_limit'] = $row['issue'] === 'pixels';
             // Beyond what the shrink tool agrees to decode: listed, not
             // offered for shrinking.
-            $row['too_large'] = $row['width'] * $row['height'] > ImageShrinker::MAX_DECODE_PIXELS;
-            if ($row['over_limit'] && !$row['too_large']) {
-                // Dimensions the image would have once shrunk (shown in the admin).
+            $row['too_large'] = $pixels > ImageShrinker::MAX_DECODE_PIXELS;
+
+            $budget = match ($row['issue']) {
+                'memory_refused', 'memory_cap' => self::memoryBudget($row, $maxPixels, $thumbWidth),
+                default                        => self::shrinkBudget($row, $maxPixels, $thumbWidth),
+            };
+            if ($budget > 0 && $budget < $pixels) {
+                // Dimensions the image would have once shrunk (shown in the
+                // admin; for 'memory_refused', the size to shrink it to on a
+                // computer).
                 [$row['target_width'], $row['target_height']] =
-                    ImageShrinker::targetSize($row['width'], $row['height'], $maxPixels);
+                    ImageShrinker::targetSize($row['width'], $row['height'], $budget);
             }
+            $row['can_shrink'] = !$row['too_large'] && isset($row['target_width'])
+                && self::shrinkBudget($row, $maxPixels, $thumbWidth) > 0;
             $items[] = $row;
         }
 
+        $counts  = $db->countMissingThumbs($maxPixels);
+        $pending = $counts['pending'] ?? 0;
+        $byIssue = [];
+        foreach (self::ISSUES as $issue) {
+            $byIssue[$issue] = $counts[$issue] ?? 0;
+        }
+        // A reason this version does not know (a newer one wrote it).
+        foreach ($counts as $issue => $n) {
+            if ($issue !== 'pending' && !isset($byIssue[$issue])) {
+                $byIssue['unknown'] += $n;
+            }
+        }
+
         return [
-            'count'      => $db->countMissingThumbs(),
-            'over_limit' => $maxPixels > 0 ? $db->countMissingThumbs($maxPixels) : 0,
+            'count'      => array_sum($counts),
+            'listed'     => array_sum($byIssue),
+            'pending'    => $pending,
+            'by_issue'   => $byIssue,
+            'over_limit' => $byIssue['pixels'],
             'max_pixels' => $maxPixels,
+            'memory_cap' => ImageMemory::CAP,
             'items'      => $items,
         ];
     }

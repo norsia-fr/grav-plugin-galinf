@@ -100,15 +100,18 @@ class IndexDatabase
      * Version of the schema this code writes, kept in the database itself
      * (`PRAGMA user_version`, 0 for a database that has none yet).
      *
-     * 1 = schema of 2.1.x/3.0.0. A database of 2.1.1 or 2.1.2 (the only ones
-     * found in user/data/galinf/) already has every column: it is only
-     * stamped 1, nothing else changes.
+     * 1 = schema of 2.1.x (createSchema). A database of 2.1.1 or 2.1.2 (the
+     *     only ones found in user/data/galinf/) already has every column of
+     *     it: it is only stamped 1.
+     * 2 = 3.0.0: why an image has no thumbnail (thumb_issue, thumb_need,
+     *     thumb_left, see Indexer::buildThumb).
      *
      * To change the schema: raise this number and add a step
-     * `if ($version < N) { ... }` at the end of upgradeSchema(), and put the
-     * same change in createSchema() for new databases.
+     * `if ($version < N) { ... }` at the end of upgradeSchema(). A new
+     * database goes through every step too, so it ends up with exactly the
+     * same structure as an upgraded one.
      */
-    private const SCHEMA_VERSION = 1;
+    private const SCHEMA_VERSION = 2;
 
     /**
      * Brings the schema up to date. Called on every connection: once the
@@ -151,10 +154,22 @@ class IndexDatabase
             // for the latter.
             $this->createSchema($db);
         }
+        if ($version < 2) {
+            // Why an image has no thumbnail (NULL: it has one, or none was
+            // tried, "index only" mode): 'pixels', 'scans', 'memory_refused',
+            // 'memory_cap' or 'unknown'. For the memory reasons, the bytes
+            // decoding takes and the bytes that could be had (see
+            // Indexer::buildThumb and ImageMemory).
+            $db->exec('ALTER TABLE images ADD COLUMN thumb_issue TEXT');
+            $db->exec('ALTER TABLE images ADD COLUMN thumb_need INTEGER');
+            $db->exec('ALTER TABLE images ADD COLUMN thumb_left INTEGER');
+        }
     }
 
     /**
-     * The whole schema, as of SCHEMA_VERSION (every statement IF NOT EXISTS).
+     * The schema of version 1, the starting point of every database (every
+     * statement IF NOT EXISTS). Never changed: later versions are steps of
+     * upgradeSchema().
      */
     private function createSchema(SQLite3 $db): void
     {
@@ -255,9 +270,10 @@ class IndexDatabase
         $db = $this->connect();
         $db->exec('DROP TABLE IF EXISTS images');
         $db->exec("DELETE FROM meta WHERE key = 'last_indexed_at'");
-        // The schema version stays current: the table is recreated directly
-        // (migrate() would see nothing to do).
-        $this->createSchema($db);
+        // The table is recreated through every schema step, as for a new
+        // database (the other tables are left as they are: IF NOT EXISTS).
+        $db->exec('PRAGMA user_version = 0');
+        $this->migrate();
     }
 
     /**
@@ -281,9 +297,9 @@ class IndexDatabase
 
             $ins = $db->prepare(<<<'SQL'
                 INSERT INTO images
-                    (image_path, thumb_path, width, height, article_route, article_title, published_at, sort_in_article, animated, folder_sort, comments_count, last_comment_at, hide_article, hide_global, publish_at, unpublish_at, rnd)
+                    (image_path, thumb_path, width, height, article_route, article_title, published_at, sort_in_article, animated, folder_sort, comments_count, last_comment_at, hide_article, hide_global, publish_at, unpublish_at, rnd, thumb_issue, thumb_need, thumb_left)
                 VALUES
-                    (:image_path, :thumb_path, :width, :height, :route, :title, :published_at, :sort, :animated, :folder_sort, :ccount, :clast, :hide_article, :hide_global, :publish_at, :unpublish_at, abs(random() % 2147483647))
+                    (:image_path, :thumb_path, :width, :height, :route, :title, :published_at, :sort, :animated, :folder_sort, :ccount, :clast, :hide_article, :hide_global, :publish_at, :unpublish_at, abs(random() % 2147483647), :thumb_issue, :thumb_need, :thumb_left)
             SQL);
 
             foreach ($rows as $row) {
@@ -301,10 +317,12 @@ class IndexDatabase
                 $ins->bindValue(':clast', (int) ($row['last_comment_at'] ?? 0), SQLITE3_INTEGER);
                 $ins->bindValue(':hide_article', !empty($row['hide_article']) ? 1 : 0, SQLITE3_INTEGER);
                 $ins->bindValue(':hide_global', !empty($row['hide_global']) ? 1 : 0, SQLITE3_INTEGER);
-                foreach (['publish_at', 'unpublish_at'] as $col) {
+                foreach (['publish_at', 'unpublish_at', 'thumb_need', 'thumb_left'] as $col) {
                     $v = $row[$col] ?? null;
                     $ins->bindValue(':' . $col, $v, $v === null ? SQLITE3_NULL : SQLITE3_INTEGER);
                 }
+                $issue = $row['thumb_issue'] ?? null;
+                $ins->bindValue(':thumb_issue', $issue, $issue === null ? SQLITE3_NULL : SQLITE3_TEXT);
                 $ins->execute();
                 $ins->reset();
             }
@@ -951,30 +969,56 @@ class IndexDatabase
     }
 
     /**
-     * Non-animated images left WITHOUT a thumbnail: the gallery then serves
-     * the original instead (heavy). Main cause: a source beyond
-     * `system.images.max_pixels`, which the core refuses to resize.
+     * Why a non-animated image has no thumbnail, as an SQL expression: the
+     * reason noted at indexing (thumb_issue), otherwise 'pixels' when it is
+     * beyond `system.images.max_pixels` (rows indexed before 3.0.0, or a
+     * limit lowered since), otherwise 'pending': not tried yet ("index only"
+     * mode, or indexed before 3.0.0). Same test as the core: refused as soon
+     * as height > intdiv(limit, width).
      */
-    public function countMissingThumbs(int $maxPixels = 0): int
+    private static function issueSql(int $maxPixels): string
     {
-        $db = $this->connect();
-        $sql = 'SELECT COUNT(*) FROM images WHERE thumb_path IS NULL AND animated = 0';
-        if ($maxPixels > 0) {
-            $sql .= ' AND width * height > ' . $maxPixels;
-        }
-        return (int) $db->querySingle($sql);
+        $pixels = $maxPixels > 0
+            ? 'WHEN width > 0 AND height > ' . $maxPixels . ' / width THEN \'pixels\' '
+            : '';
+
+        return "CASE WHEN thumb_issue IS NOT NULL THEN thumb_issue {$pixels}ELSE 'pending' END";
     }
 
     /**
-     * @return array<int, array{image_path:string, article_route:string, width:int, height:int}>
+     * Images left WITHOUT a thumbnail (the gallery then serves the original
+     * instead), counted by reason (see issueSql).
+     *
+     * @return array<string, int> reason => count
      */
-    public function missingThumbs(int $limit = 20): array
+    public function countMissingThumbs(int $maxPixels = 0): array
     {
         $db = $this->connect();
+        $res = $db->query('SELECT ' . self::issueSql($maxPixels) . ' AS issue, COUNT(*) AS n
+             FROM images WHERE thumb_path IS NULL AND animated = 0 GROUP BY issue');
+
+        $counts = [];
+        while ($row = $res->fetchArray(SQLITE3_ASSOC)) {
+            $counts[(string) $row['issue']] = (int) $row['n'];
+        }
+        return $counts;
+    }
+
+    /**
+     * Images without a thumbnail that have a reason ('pending' left out: they
+     * are only counted), largest first.
+     *
+     * @return array<int, array{image_path:string, article_route:string, width:int, height:int, issue:string, need:?int, left:?int}>
+     */
+    public function missingThumbs(int $limit = 20, int $maxPixels = 0): array
+    {
+        $db = $this->connect();
+        $issue = self::issueSql($maxPixels);
         $stmt = $db->prepare(
-            'SELECT image_path, article_route, width, height FROM images
-             WHERE thumb_path IS NULL AND animated = 0
-             ORDER BY width * height DESC, id ASC LIMIT :limit'
+            "SELECT image_path, article_route, width, height, thumb_need, thumb_left, {$issue} AS issue
+             FROM images
+             WHERE thumb_path IS NULL AND animated = 0 AND {$issue} <> 'pending'
+             ORDER BY width * height DESC, id ASC LIMIT :limit"
         );
         $stmt->bindValue(':limit', max(1, $limit), SQLITE3_INTEGER);
         $res = $stmt->execute();
@@ -986,19 +1030,22 @@ class IndexDatabase
                 'article_route' => (string) $row['article_route'],
                 'width'         => (int) $row['width'],
                 'height'        => (int) $row['height'],
+                'issue'         => (string) $row['issue'],
+                'need'          => $row['thumb_need'] === null ? null : (int) $row['thumb_need'],
+                'left'          => $row['thumb_left'] === null ? null : (int) $row['thumb_left'],
             ];
         }
         return $rows;
     }
 
     /**
-     * @return array{image_path:string, article_route:string, width:int, height:int, animated:int, thumb_path:?string}|null
+     * @return array{image_path:string, article_route:string, width:int, height:int, animated:int, thumb_path:?string, thumb_issue:?string, thumb_need:?int, thumb_left:?int}|null
      */
     public function findImage(string $imagePath): ?array
     {
         $db = $this->connect();
         $stmt = $db->prepare(
-            'SELECT image_path, article_route, width, height, animated, thumb_path
+            'SELECT image_path, article_route, width, height, animated, thumb_path, thumb_issue, thumb_need, thumb_left
              FROM images WHERE image_path = :path LIMIT 1'
         );
         $stmt->bindValue(':path', $imagePath, SQLITE3_TEXT);

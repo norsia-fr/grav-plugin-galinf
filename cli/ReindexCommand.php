@@ -84,26 +84,30 @@ class ReindexCommand extends ConsoleCommand
         }
 
         $missing = $stats['missing_thumbs'];
-        if ($missing['count'] > 0) {
+        if ($missing['listed'] > 0) {
             $io->warning(sprintf(
-                '%d image(s) without a thumbnail: the gallery serves the original instead (%d of them beyond the %s MP limit, system.images.max_pixels).',
-                $missing['count'],
-                $missing['over_limit'],
-                rtrim(rtrim(number_format($missing['max_pixels'] / 1000000, 1, '.', ''), '0'), '.')
+                '%d image(s) without a thumbnail: the gallery serves the original instead.',
+                $missing['listed']
             ));
             foreach ($missing['items'] as $item) {
                 $io->writeln(sprintf(
-                    '   %s — %d × %d (%s MP)%s',
+                    '   %s — %d × %d (%s MP): %s',
                     $item['image_path'],
                     $item['width'],
                     $item['height'],
                     number_format($item['width'] * $item['height'] / 1000000, 1, '.', ''),
-                    $item['over_limit'] ? '' : ' — thumbnail generation failed'
+                    ReindexService::issueSentence($item, $missing['max_pixels'])
                 ));
             }
-            if ($missing['count'] > \count($missing['items'])) {
-                $io->writeln(sprintf('   … and %d more.', $missing['count'] - \count($missing['items'])));
+            if ($missing['listed'] > \count($missing['items'])) {
+                $io->writeln(sprintf('   … and %d more.', $missing['listed'] - \count($missing['items'])));
             }
+            if (array_filter($missing['items'], static fn (array $i): bool => $i['can_shrink'])) {
+                $io->writeln('Shrink them in place: bin/plugin galinf shrink-oversized');
+            }
+        }
+        if ($missing['pending'] > 0) {
+            $io->writeln(sprintf('%d image(s) without a thumbnail yet (none was made): run this command without --no-thumbs.', $missing['pending']));
         }
 
         return 0;

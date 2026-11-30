@@ -9,9 +9,10 @@
  * Deleting the data before uninstalling is a separate field
  * (galinf-uninstall.js), at the same level in the Maintenance section.
  *
- * Under this block, a box lists the images left without a thumbnail. Those
- * exceeding system.images.max_pixels can be shrunk in place (POST
- * /galinf/shrink, one image per request): the original is replaced.
+ * Under this block, a box lists the images left without a thumbnail, each
+ * with why (beyond system.images.max_pixels, too heavy for PHP's memory,
+ * abnormal JPEG, unknown). Those the server can shrink are offered for it
+ * (POST /galinf/shrink, one image per request): the original is replaced.
  */
 const TAG = window.__GRAV_FIELD_TAG;
 
@@ -144,7 +145,7 @@ class GalinfReindexField extends HTMLElement {
             // The stats only carry the first 20: multiple selection needs
             // the full list.
             const m = this._stats?.missing_thumbs;
-            if (m && m.count > (m.items || []).length) {
+            if (m && (m.listed ?? 0) > (m.items || []).length) {
                 this._stats.missing_thumbs = await this._api('GET', '/galinf/missing-thumbs');
             }
         } catch (e) {
@@ -159,7 +160,7 @@ class GalinfReindexField extends HTMLElement {
         const m = this._stats.missing_thumbs;
         const ok = await (window.__GRAV_DIALOGS?.confirm({
             title: T('SHRINK_CONFIRM_TITLE', { n: paths.length }),
-            message: T('SHRINK_CONFIRM_TEXT', { mp: this._mp(m.max_pixels) }),
+            message: T('SHRINK_CONFIRM_TEXT'),
             confirmLabel: T('SHRINK_CONFIRM_BUTTON'),
             variant: 'destructive',
         }) ?? Promise.resolve(false));
@@ -179,9 +180,12 @@ class GalinfReindexField extends HTMLElement {
                     success++;
                     this._errors.delete(path);
                     this._sel.delete(path);
+                    const done = m.items.find((i) => i.image_path === path);
                     m.items = m.items.filter((i) => i.image_path !== path);
                     m.count = Math.max(0, m.count - 1);
-                    m.over_limit = Math.max(0, m.over_limit - 1);
+                    m.listed = Math.max(0, m.listed - 1);
+                    if (done && m.by_issue?.[done.issue]) m.by_issue[done.issue]--;
+                    if (done?.issue === 'pixels') m.over_limit = Math.max(0, m.over_limit - 1);
                 } else {
                     this._errors.set(path, res.ok ? T('SHRINK_NO_THUMB') : this._shrinkError(res));
                 }
@@ -477,6 +481,29 @@ class GalinfReindexField extends HTMLElement {
         return num(n / 1e6, 1);
     }
 
+    // Why an image has no thumbnail, and what can be done (texts WHY_*).
+    _issueText(i, m) {
+        const mb = (bytes) => num(Math.round((bytes || 0) / 1048576));
+        switch (i.issue) {
+            case 'pixels':
+                return T('WHY_PIXELS', { mp: this._mp(m.max_pixels), setting: '<code>system.images.max_pixels</code>' });
+            // Shrinking decodes the whole original: what refused the
+            // thumbnail would refuse the shrink too (advice, no button).
+            case 'memory_cap':
+            case 'memory_refused':
+                return (i.issue === 'memory_cap'
+                    ? T('WHY_MEMORY_CAP', { need: mb(i.need), cap: mb(m.memory_cap) })
+                    : T('WHY_MEMORY_REFUSED', { need: mb(i.need), left: mb(Math.max(0, i.left)) })) + ' '
+                    + (i.target_width
+                        ? T('WHY_SHRINK_ELSEWHERE', { width: i.target_width, height: i.target_height })
+                        : T('WHY_SHRINK_ELSEWHERE_NOSIZE'));
+            case 'scans':
+                return T('WHY_SCANS');
+            default:
+                return T('WHY_UNKNOWN');
+        }
+    }
+
     // Images left without a thumbnail: the gallery serves the original
     // instead.
     _missingHtml() {
@@ -485,8 +512,9 @@ class GalinfReindexField extends HTMLElement {
         const items = m.items || [];
         const locked = this._busy || !!this._shrink;
         const off = locked ? 'disabled' : '';
-        // Too large to be decoded on the server (> 100 MP): listed, not offered.
-        const canShrink = (i) => i.over_limit && !i.too_large;
+        // Decided by the server: a size to shrink to, the memory to do it,
+        // under 100 MP (beyond, listed, not offered).
+        const canShrink = (i) => !!i.can_shrink;
         const reducible = items.filter(canShrink);
         const selected = reducible.filter((i) => this._sel.has(i.image_path));
 
@@ -499,8 +527,9 @@ class GalinfReindexField extends HTMLElement {
                     ? `<input type="checkbox" class="pick" data-path="${path}" ${off}
                         ${this._sel.has(i.image_path) ? 'checked' : ''}>`
                     : '<span class="nopick"></span>'}
-                <span class="name">${path} — ${i.width} × ${i.height}
-                (${this._mp(i.width * i.height)} MP)${i.over_limit ? '' : ' — ' + T('MISSING_GEN_FAILED')}
+                <span class="name"><span class="path">${path}</span> — ${i.width} × ${i.height}
+                (${this._mp(i.width * i.height)} MP)
+                <span class="why">${this._issueText(i, m)}</span>
                 ${canShrink(i) && i.target_width
                     ? `<span class="target">${T('MISSING_TARGET', { width: i.target_width, height: i.target_height })}</span>` : ''}
                 ${i.too_large ? `<span class="err">${T('MISSING_TOO_LARGE')}</span>` : ''}
@@ -510,12 +539,23 @@ class GalinfReindexField extends HTMLElement {
                     ? `<button class="one" data-path="${path}" ${off}>${T('SHRINK')}</button>` : ''}
             </li>`;
         }).join('');
-        const more = m.count > items.length
-            ? `<li><span class="nopick"></span><span class="name">${T('MISSING_MORE', { n: m.count - items.length })}</span></li>` : '';
+        const listed = m.listed ?? 0;
+        const more = listed > items.length
+            ? `<li><span class="nopick"></span><span class="name">${T('MISSING_MORE', { n: listed - items.length })}</span></li>` : '';
+
+        // "3 too large (pixels), 8 too heavy for memory, 1 abnormal JPEG".
+        const by = m.by_issue || {};
+        const parts = [
+            ['pixels', 'MISSING_N_PIXELS'],
+            ['memory', 'MISSING_N_MEMORY'],
+            ['scans', 'MISSING_N_SCANS'],
+            ['unknown', 'MISSING_N_UNKNOWN'],
+        ].map(([k, key]) => [k === 'memory' ? (by.memory_cap || 0) + (by.memory_refused || 0) : (by[k] || 0), key])
+            .filter(([n]) => n > 0)
+            .map(([n, key]) => T(key, { n }));
 
         const tools = reducible.length ? `
-            <p class="note">${T('MISSING_NOTE', { mp: this._mp(m.max_pixels),
-                warning: `<strong>${T('MISSING_NOTE_WARNING')}</strong>` })}</p>
+            <p class="note">${T('MISSING_NOTE', { warning: `<strong>${T('MISSING_NOTE_WARNING')}</strong>` })}</p>
             <div class="tools">
                 <label><input type="checkbox" id="all" ${off}
                     ${selected.length === reducible.length ? 'checked' : ''}> ${T('SELECT_ALL')}</label>
@@ -531,11 +571,11 @@ class GalinfReindexField extends HTMLElement {
 
         return `
             <div class="missing">
-                ${T('MISSING_HEAD', { count: `<strong>${T('MISSING_COUNT', { n: m.count })}</strong>` })}
-                ${m.over_limit ? T('MISSING_OVER', { n: m.over_limit, mp: this._mp(m.max_pixels),
-                    setting: '<code>system.images.max_pixels</code>' }) : ''}
+                ${listed ? `<p class="head">${T('MISSING_HEAD', { count: `<strong>${T('MISSING_COUNT', { n: listed })}</strong>` })}
+                    ${parts.length ? `<span class="by">${parts.join(', ')}.</span>` : ''}</p>` : ''}
+                ${m.pending ? `<p class="pending">${T('MISSING_PENDING', { n: m.pending, action: `<strong>${T('ACT_MISSING')}</strong>` })}</p>` : ''}
                 ${tools}
-                <ul>${rows}${more}</ul>
+                ${listed ? `<ul>${rows}${more}</ul>` : ''}
             </div>`;
     }
 
@@ -662,7 +702,9 @@ class GalinfReindexField extends HTMLElement {
                 }
                 .missing ul { list-style: none; margin: .4rem 0 0; padding: 0; }
                 .missing li { display: flex; align-items: center; gap: .6rem; padding: .25rem 0; }
-                .missing .name { flex: 1; word-break: break-all; }
+                .missing .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+                .missing .path { word-break: break-all; }
+                .missing .pick, .missing .nopick { flex: 0 0 1rem; width: 1rem; margin: 0; }
                 .missing .note { margin: .5rem 0; }
                 .missing .tools {
                     display: flex; align-items: center; gap: .9rem; flex-wrap: wrap;
@@ -679,6 +721,9 @@ class GalinfReindexField extends HTMLElement {
                 .missing button:hover:not([disabled]) { filter: brightness(.92); }
                 .missing .err { display: block; color: var(--g-danger); }
                 .missing .target { display: block; opacity: .8; }
+                .missing .why { display: block; opacity: .9; }
+                .missing .head, .missing .pending { margin: 0 0 .3rem; }
+                .missing .by { display: block; }
                 .missing .doing { display: block; color: var(--g-warning); font-weight: 600; }
                 .missing.scope { margin: 0 0 .75rem; }
             </style>
@@ -709,7 +754,7 @@ class GalinfReindexField extends HTMLElement {
 
         const root = this.shadowRoot;
         const reducible = () => (this._stats?.missing_thumbs?.items || [])
-            .filter((i) => i.over_limit && !i.too_large).map((i) => i.image_path);
+            .filter((i) => i.can_shrink).map((i) => i.image_path);
         root.querySelectorAll('.pick').forEach((box) => box.addEventListener('change', () => {
             if (box.checked) this._sel.add(box.dataset.path);
             else this._sel.delete(box.dataset.path);

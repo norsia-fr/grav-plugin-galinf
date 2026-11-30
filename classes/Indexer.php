@@ -49,6 +49,16 @@ class Indexer
     private int $thumbsCreated = 0;
 
     /**
+     * Why the last buildThumb() call returned no thumbnail (all null: it
+     * returned one, or none was tried). See IndexDatabase::upgradeSchema.
+     *
+     * @var array{thumb_issue:?string, thumb_need:?int, thumb_left:?int}
+     */
+    private array $thumbIssue = self::NO_ISSUE;
+
+    private const NO_ISSUE = ['thumb_issue' => null, 'thumb_need' => null, 'thumb_left' => null];
+
+    /**
      * @param string[] $templates   indexed templates (empty = any template)
      * @param string[] $roots        page/folder routes whose descendants are
      *                              indexed (empty = the whole hierarchy)
@@ -487,12 +497,15 @@ class Indexer
             [$commentsCount, $lastCommentAt] = $commentStats[(string) $filename] ?? [0, 0];
             [$hideArticle, $hideGlobal] = $this->hiddenFlags($medium);
 
-            $rows[] = [
+            // Animated formats (gif): NO thumbnail (Grav does not resize
+            // them) → the feed serves the original (which animates).
+            // Others: pre-generated persistent thumbnail.
+            $thumbPath = $animated ? null : $this->buildThumb($medium, $imagePath, $width, $height);
+            $issue = $animated ? self::NO_ISSUE : $this->thumbIssue;
+
+            $rows[] = $issue + [
                 'image_path'      => $imagePath,
-                // Animated formats (gif): NO thumbnail (Grav does not resize
-                // them) → the feed serves the original (which animates).
-                // Others: pre-generated persistent thumbnail.
-                'thumb_path'      => $animated ? null : $this->buildThumb($medium, $imagePath),
+                'thumb_path'      => $thumbPath,
                 'width'           => $width,
                 'height'          => $height,
                 'article_title'   => $title,
@@ -639,10 +652,16 @@ HT);
      * pipeline (quality, EXIF orientation) then copied into
      * `galinf-thumbs/`. Returns the path relative to the root (without
      * base_url), or null on failure (the feed then falls back on the full
-     * image).
+     * image); $this->thumbIssue then says why (see noThumb).
+     *
+     * Since Grav 2.2.35, with the GD bundled with PHP, the core refuses an
+     * image that does not fit in memory_limit. memory_limit is then raised
+     * for the time of this one thumbnail (ImageMemory::raiseFor), and put
+     * back right after: the original is not touched.
      */
-    private function buildThumb($medium, string $imagePath): ?string
+    private function buildThumb($medium, string $imagePath, int $width, int $height): ?string
     {
+        $this->thumbIssue = self::NO_ISSUE;
         $root = defined('GRAV_ROOT') ? GRAV_ROOT : getcwd();
 
         $ext  = strtolower(pathinfo($imagePath, PATHINFO_EXTENSION)) ?: 'jpg';
@@ -675,33 +694,81 @@ HT);
             return null;
         }
 
+        // Refusal of the core known in advance (beyond max_pixels): memory
+        // is not raised for it. The resize is still asked for: the core has
+        // the last word. (Too many JPEG scans is only looked for after a
+        // failure: counting them reads the whole file.)
+        $srcAbs    = method_exists($medium, 'path') ? (string) $medium->path() : '';
+        $maxPixels = (int) Grav::instance()['config']->get('system.images.max_pixels', 25000000);
+        $known = ($maxPixels > 0 && $width > 0 && $height > intdiv($maxPixels, $width)) ? 'pixels' : null;
+
+        $memory = null;
+        if ($known === null && $srcAbs !== '') {
+            $thumbPixels = $width > 0
+                ? min($this->thumbWidth, $width) * max(1, (int) round(min($this->thumbWidth, $width) * $height / $width))
+                : 0;
+            $measure = ImageMemory::measure($srcAbs, $thumbPixels);
+            if ($measure !== null) {
+                $memory = ImageMemory::raiseFor($measure);
+            }
+        }
+
         // Generation through Grav (cached under images/), then persistent
         // copy.
         try {
             $url = $medium->resize($this->thumbWidth)->url();
         } catch (\Throwable $e) {
-            return null;
+            $url = '';
+        } finally {
+            ImageMemory::restore($memory['restore'] ?? null);
         }
         $pos = strpos($url, 'images/');
         if ($pos === false) {
-            return null;
+            return $this->noThumb($known, $memory, $srcAbs);
         }
         $cacheAbs = $root . '/' . ltrim(substr($url, $pos), '/');
         if (!is_file($cacheAbs)) {
-            return null;
+            return $this->noThumb($known, $memory, $srcAbs);
         }
 
         $absDir = $root . '/' . $relDir;
         if (!is_dir($absDir) && !@mkdir($absDir, 0775, true) && !is_dir($absDir)) {
-            return null;
+            return $this->noThumb(null, null, '');
         }
         if (!@copy($cacheAbs, $thumbAbs)) {
-            return null;
+            return $this->noThumb(null, null, '');
         }
         clearstatcache(true, $thumbAbs);
         $this->thumbsCreated++;
 
         return self::thumbUrl($thumbRel, $thumbAbs);
+    }
+
+    /**
+     * Notes why no thumbnail was made, in the order the core checks: a
+     * refusal known in advance ($known), a JPEG with too many scans, memory
+     * that could not be had ($memory, from ImageMemory::raiseFor), or else
+     * 'unknown'. Returns null for buildThumb.
+     */
+    private function noThumb(?string $known, ?array $memory, string $srcAbs): ?string
+    {
+        $state = $memory['state'] ?? null;
+        if ($known === null && $srcAbs !== '' && ImageMemory::tooManyScans($srcAbs)) {
+            $known = 'scans';
+        }
+        if ($known !== null) {
+            $this->thumbIssue = ['thumb_issue' => $known] + self::NO_ISSUE;
+        } elseif ($state === 'refused' || $state === 'cap') {
+            $this->thumbIssue = [
+                'thumb_issue' => 'memory_' . $state,
+                'thumb_need'  => (int) $memory['need'],
+                'thumb_left'  => (int) $memory['left'],
+            ];
+        } else {
+            $this->thumbIssue = ['thumb_issue' => 'unknown'] + self::NO_ISSUE;
+        }
+
+        return null;
     }
 
     /**

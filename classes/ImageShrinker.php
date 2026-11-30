@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Grav\Plugin\Galinf;
 
+use Grav\Common\Page\Medium\ImageFile;
+
 /**
- * Shrinks IN PLACE an image whose pixel count exceeds the limit beyond which
- * Grav core refuses to resize it (`system.images.max_pixels`, since Grav
- * 2.1.7).
+ * Shrinks IN PLACE an image Grav core refuses to resize: beyond
+ * `system.images.max_pixels` (since Grav 2.1.7), or too heavy to decode in
+ * memory_limit (since Grav 2.2.35, GD bundled with PHP only). The caller
+ * gives the pixel budget (see ReindexService::shrinkBudget).
  *
  * The original is REPLACED (user's choice, after confirmation in the
  * interface). The result is written to a neighboring temporary file, then
@@ -74,11 +77,30 @@ class ImageShrinker
 
         self::removeStaleTemporaryFiles(\dirname($file));
 
-        // Decoding takes about 5 bytes per pixel, for the source and for the
-        // result, plus a margin: the memory limit is raised to what THIS
-        // image needs (never lowered, never lifted altogether).
-        self::raiseMemoryLimit(($w * $h + $nw * $nh) * 5 + 64 * 1024 * 1024);
+        // The memory limit is raised to what THIS image needs (never
+        // lowered, never lifted altogether): about 5 bytes per pixel for the
+        // source and for the result, plus a margin; with the GD bundled with
+        // PHP (Grav 2.2.35+), at least what the core counts: decoding the
+        // original (its canvas and a second one of the same size, which
+        // covers the shrunk canvas), plus the rotated copy of the result.
+        $bytes = ($w * $h + $nw * $nh) * 5 + 64 * 1024 * 1024;
+        $measure = ImageMemory::measure($file, 0);
+        $needed = $measure !== null ? $measure['need'] + ImageFile::canvasBytes($nw, $nh) : 0;
+        if ($measure !== null && $needed > $measure['left']) {
+            $bytes = max($bytes, self::currentLimit() + $needed - $measure['left'] + 16 * 1024 * 1024);
+        }
+        self::raiseMemoryLimit($bytes);
         @set_time_limit(0);
+
+        // With the GD bundled with PHP, running out of memory_limit is a
+        // fatal error (HTTP 500), which cannot be caught: checked BEFORE
+        // decoding, once the limit is raised (the host may not allow it).
+        // Nothing is measured with the system's libgd, which allocates
+        // outside memory_limit.
+        $measure = ImageMemory::measure($file, 0);
+        if ($measure !== null && $needed > $measure['left']) {
+            throw new ShrinkError('no_memory', 'Not enough memory on the server to shrink this image: shrink it on a computer, then replace it.');
+        }
 
         $src = @$reader($file);
         if (!$src) {
@@ -131,16 +153,23 @@ class ImageShrinker
      */
     private static function raiseMemoryLimit(int $bytes): void
     {
+        $value = self::currentLimit();
+        if ($value >= 0 && $value < $bytes) {
+            @ini_set('memory_limit', (string) $bytes);
+        }
+    }
+
+    /** memory_limit in bytes, -1 when unlimited. */
+    private static function currentLimit(): int
+    {
         $current = trim((string) ini_get('memory_limit'));
-        if ($current === '-1') {
-            return;
+        if ($current === '-1' || (int) $current <= 0) {
+            return -1;
         }
         $value = (int) $current;
         $unit  = strtolower(substr($current, -1));
-        $value *= ['g' => 1073741824, 'm' => 1048576, 'k' => 1024][$unit] ?? 1;
-        if ($value < $bytes) {
-            @ini_set('memory_limit', (string) $bytes);
-        }
+
+        return $value * (['g' => 1073741824, 'm' => 1048576, 'k' => 1024][$unit] ?? 1);
     }
 
     /**
