@@ -200,6 +200,26 @@ The plugin ships in **English** (the default) and **French**.
   are stored in `user/languages/` and survive plugin updates. A language added
   there is offered to visitors automatically.
 
+### Multilingual sites
+
+The gallery lives in the site's **default language** (`languages.default_lang`,
+otherwise the first of `languages.supported`):
+
+- An article is indexed **once**, under its route in the default language,
+  with that language's title, date and publishing state. Translations share
+  the article's folder, so its images: they do not add them a second time.
+- A page with **no file in the default language** (it only exists in another
+  language) is not in the gallery.
+- Saving or deleting a translation in the admin updates the article as the
+  default language sees it. Deleting the default translation removes the
+  article from the gallery.
+- Links to the article, full-size images, the info panel and comments use the
+  default language's addresses, whatever language the gallery page is read
+  in. Comments are shared by all languages.
+- `src="article"` placed in a translation shows that article's images. With
+  an explicit route (`src="/blog/my-trip"`), give the route in the default
+  language.
+
 ## CLI commands
 
 Everything the Maintenance tab does is also available from the command line:

@@ -751,15 +751,12 @@ class ReindexService
 
     /**
      * Pages ready to be iterated, in the CLI as well as in an API/admin
-     * context (where page loading is disabled by default).
+     * context (where page loading is disabled by default), built for the
+     * site's default language: the one the gallery lives in (see
+     * DefaultLanguage).
      */
     private static function pages()
     {
-        $pages = Grav::instance()['pages'];
-        if (method_exists($pages, 'enablePages')) {
-            $pages->enablePages();
-        }
-        $pages->init();
-        return $pages;
+        return DefaultLanguage::pages();
     }
 }

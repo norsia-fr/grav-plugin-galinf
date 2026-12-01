@@ -163,6 +163,13 @@ class Indexer
             return false;
         }
 
+        // A folder with no page file (in this language): a translation only,
+        // or a folder of images with no .md. Grav still builds an empty page
+        // for it, which answers 404 along with its full-size images.
+        if (!self::hasFile($page)) {
+            return false;
+        }
+
         // A page that cannot be reached by its address (routable: false, e.g.
         // a modular sub-page) has no place in a public gallery, and its
         // images would show up broken there.
@@ -339,6 +346,18 @@ class Indexer
      * also requires the page to be published right now: an article scheduled
      * for later would never be indexed in advance.
      */
+    /**
+     * Does the page have its own file (`item.md`, `item.fr.md`…) in the
+     * language the pages were built for? The core builds a page for every
+     * folder, file or not, and marks those without one non-routable — a
+     * flag reachable() cannot read, since `$page->routable()` also requires
+     * the page to be published right now.
+     */
+    public static function hasFile(PageInterface $page): bool
+    {
+        return !method_exists($page, 'exists') || $page->exists();
+    }
+
     private static function reachable(PageInterface $page): bool
     {
         $header = $page->header();

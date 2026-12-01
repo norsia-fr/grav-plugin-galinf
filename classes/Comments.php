@@ -476,8 +476,14 @@ class Comments
     private static ?array $pageFolders = null;
 
     /**
-     * Every page of the site, published or not, in every language: route =>
-     * folder. Empty when the pages could not be listed.
+     * Every page of the site, published or not, in the DEFAULT language:
+     * route => folder. Empty when the pages could not be listed.
+     *
+     * The default language only: a comment can only be posted on the route
+     * the index holds, which is the article's route in the default language
+     * (see DefaultLanguage). Other languages are never walked: switching
+     * languages back and forth here once made translated routes look gone,
+     * and could leave a wrongly built page index in Grav's cache.
      *
      * @return array<string,string>
      */
@@ -489,33 +495,9 @@ class Comments
 
         $folders = [];
         try {
-            $grav  = Grav::instance();
-            $pages = $grav['pages'];
-            if (method_exists($pages, 'enablePages')) {
-                $pages->enablePages();
-            }
-            $pages->init();
-            self::collectFolders($pages, $folders);
-
-            // Multilingual site: routes can differ from one language to the
-            // next (translated slugs) → every language is listed.
-            $language = $grav['language'];
-            if ($language->enabled()) {
-                $active = $language->getActive();
-                try {
-                    foreach ((array) $language->getLanguages() as $lang) {
-                        if ($lang === $active) {
-                            continue;
-                        }
-                        $language->setActive($lang);
-                        $pages->reset();
-                        self::collectFolders($pages, $folders);
-                    }
-                } finally {
-                    $language->setActive($active);
-                    $pages->reset();
-                }
-            }
+            DefaultLanguage::run(static function ($pages) use (&$folders): void {
+                self::collectFolders($pages, $folders);
+            });
         } catch (\Throwable $e) {
             Grav::instance()['log']->warning('galinf: could not list the pages — ' . $e->getMessage());
             $folders = [];

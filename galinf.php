@@ -10,6 +10,7 @@ use Grav\Common\Plugin;
 use Grav\Events\FlexRegisterEvent;
 use Grav\Framework\Flex\Interfaces\FlexObjectInterface;
 use Grav\Plugin\Galinf\Comments;
+use Grav\Plugin\Galinf\DefaultLanguage;
 use Grav\Plugin\Galinf\Feed;
 use Grav\Plugin\Galinf\FormCaptcha;
 use Grav\Plugin\Galinf\IndexDatabase;
@@ -115,6 +116,14 @@ class GalinfPlugin extends Plugin
 
     /** Whole index to update (the pages chosen in the settings changed). */
     private bool $pendingScopeReindex = false;
+
+    /**
+     * @var array<string,string> Multilingual site: page folders saved,
+     * deleted or whose media changed (folder => route the event gave, in the
+     * request's language), resolved in the default language after the
+     * response (see resolveFolders).
+     */
+    private array $pendingFolders = [];
 
     private ?IndexDatabase $db = null;
     private ?Indexer $indexer = null;
@@ -324,7 +333,8 @@ class GalinfPlugin extends Plugin
 
         $meta     = [];
         $comments = [];
-        $page = $route !== '/' ? $this->grav['pages']->find($route) : null;
+        // The index holds routes of the default language (see DefaultLanguage).
+        $page = $route !== '/' ? DefaultLanguage::pages()->find($route) : null;
 
         if ($page instanceof PageInterface && $this->getIndexer()->isServable($page)) {
             // Whether the page may be shown is decided on EVERY request (it
@@ -686,7 +696,8 @@ class GalinfPlugin extends Plugin
         $route = '/' . ltrim(self::str($body['route'] ?? ''), '/');
         $file  = basename(self::str($body['file'] ?? ''));   // never a path
 
-        $page = $route !== '/' ? $this->grav['pages']->find($route) : null;
+        // The index holds routes of the default language (see DefaultLanguage).
+        $page = $route !== '/' ? DefaultLanguage::pages()->find($route) : null;
         if (!$page instanceof PageInterface || !$this->getIndexer()->isServable($page)) {
             $this->refuse('unknown_page', 404, $retry);
         }
@@ -1272,6 +1283,10 @@ class GalinfPlugin extends Plugin
         }
         $this->forgetMeta($route);
 
+        if ($this->deferToDefaultLanguage($object, $route)) {
+            return;
+        }
+
         if ($this->getIndexer()->isIndexable($object)) {
             $this->pendingReindex[$route] = $object;
         } elseif (Indexer::isProtected($object)) {
@@ -1311,6 +1326,10 @@ class GalinfPlugin extends Plugin
         // Media or metadata changed: the article's cached panel content is
         // out of date.
         $this->forgetMeta($route);
+
+        if ($this->deferToDefaultLanguage($object, $route)) {
+            return;
+        }
 
         if ($this->getIndexer()->isIndexable($object)) {
             $this->pendingReindex[$route] = $object;
@@ -1410,6 +1429,13 @@ class GalinfPlugin extends Plugin
     {
         $object = $event['object'] ?? null;
         if ($object instanceof PageInterface && ($route = $object->route()) !== null) {
+            // Multilingual site: the object is the page in the language that
+            // was deleted (its file is already gone), possibly under a
+            // translated route. What is left is looked at in the default
+            // language instead.
+            if ($this->deferToDefaultLanguage($object, $route)) {
+                return;
+            }
             // The whole folder is gone, subpages included, but the admin only
             // emits an event for the deleted page: its descendant articles
             // leave the index with it.
@@ -1439,7 +1465,7 @@ class GalinfPlugin extends Plugin
         if (empty($this->pendingReindex) && empty($this->pendingDelete)
             && empty($this->pendingSubtreeReindex) && empty($this->pendingSubtreeDelete)
             && empty($this->pendingCommentMove) && empty($this->pendingCommentRecount)
-            && !$this->pendingScopeReindex) {
+            && empty($this->pendingFolders) && !$this->pendingScopeReindex) {
             return;
         }
 
@@ -1491,7 +1517,13 @@ class GalinfPlugin extends Plugin
             $indexer->reindexPage($page);
         }
 
-        $this->reindexSubtrees($indexer);
+        // Pages read again from disk (folders saved, deleted, moved or
+        // renamed during this request), in the default language.
+        if ($this->pendingFolders || $this->pendingSubtreeReindex) {
+            $pages = DefaultLanguage::pages(true);
+            $this->resolveFolders($indexer, $pages);
+            $this->reindexSubtrees($indexer, $pages);
+        }
 
         // SQLite counters of the images touched (admin moderation,
         // re-routings).
@@ -1504,27 +1536,119 @@ class GalinfPlugin extends Plugin
     }
 
     /**
+     * Multilingual site: the work for a page saved, deleted or whose media
+     * changed waits for onShutdown, where the page is looked at again in the
+     * default language — the one the gallery lives in (see DefaultLanguage).
+     * The event's page may be another translation (another title, publishing
+     * state or slug), or the translation that was just deleted.
+     *
+     * @return bool true: deferred (single-language site: false, nothing done)
+     */
+    private function deferToDefaultLanguage(PageInterface $page, string $route): bool
+    {
+        if (!$this->grav['language']->enabled()) {
+            return false;
+        }
+        $folder = (string) $page->path();
+        if ($folder === '') {
+            return false;
+        }
+        $this->pendingFolders[$folder] = $route;
+
+        return true;
+    }
+
+    /**
+     * Resolves pendingFolders in the default language ($pages built for it):
+     * the page is reindexed under its default route, or removed from the
+     * index. A route the event gave in another language (translated slug)
+     * holds no row of its own: removed if no page of the default language
+     * has it.
+     *
+     * A page gone from the default language (folder deleted, or its default
+     * translation deleted) has rows under a route that can no longer be
+     * worked out: every indexed route that no longer leads to a page with a
+     * file is removed then (pruneUnreachable).
+     */
+    private function resolveFolders(Indexer $indexer, $pages): void
+    {
+        if (empty($this->pendingFolders)) {
+            return;
+        }
+
+        $prune = false;
+        foreach ($this->pendingFolders as $folder => $eventRoute) {
+            $page = is_dir($folder) ? $pages->get($folder) : null;
+            if (!$page instanceof PageInterface || !Indexer::hasFile($page)) {
+                $prune = true;
+                continue;
+            }
+
+            $route = (string) $page->route();
+            if ($route === '') {
+                continue;
+            }
+            $this->forgetMeta($route);
+            if ($eventRoute !== $route && $pages->find($eventRoute, true) === null) {
+                $indexer->forget($eventRoute);
+            }
+
+            if ($indexer->isIndexable($page)) {
+                $indexer->reindexPage($page);
+            } elseif (Indexer::isProtected($page)) {
+                $indexer->forgetSubtree($route);
+            } else {
+                $indexer->forget($route);
+            }
+
+            // `cascade_unpublish` (see onAdminAfterSave), as the default
+            // language's file says.
+            if (method_exists($page, 'cascadesUnpublish') && $page->cascadesUnpublish()) {
+                $this->pendingSubtreeReindex[$route] = true;
+            }
+        }
+        $this->pendingFolders = [];
+
+        if ($prune) {
+            $this->pruneUnreachable($indexer, $pages);
+        }
+    }
+
+    /**
+     * Removes from the index every article whose route no longer leads to a
+     * page with a file in the default language (subpages of a deleted
+     * folder included). A lookup per indexed article in the pages already
+     * in memory. Safeguard: nothing when no page could be listed.
+     */
+    private function pruneUnreachable(Indexer $indexer, $pages): void
+    {
+        if (!$pages->routes()) {
+            return;
+        }
+        foreach ($this->getDb()->articleRoutes() as $route) {
+            $page = $pages->find($route, true);
+            if (!$page instanceof PageInterface || !Indexer::hasFile($page)) {
+                $indexer->forget($route);
+            }
+        }
+    }
+
+    /**
      * Reindexes every indexable article under the flagged subtrees (admin
      * reordering/reorganization, cascading parent saved), and removes those
      * that no longer are (hidden by an unpublished parent). The thumbnails
      * already exist (stable key) → actual cost: media re-scan + SQLite
      * writes.
      */
-    private function reindexSubtrees(Indexer $indexer): void
+    private function reindexSubtrees(Indexer $indexer, $pages): void
     {
         if (empty($this->pendingSubtreeReindex)) {
             return;
         }
 
-        // The folders were just RENAMED on disk: the request's Pages instance
-        // still knows the old paths → reset() forces a re-scan before the
-        // folder_sort keys are recomputed.
-        $pages = $this->grav['pages'];
-        if (method_exists($pages, 'enablePages')) {
-            $pages->enablePages();
-        }
-        $pages->reset();
-
+        // $pages was scanned again by the caller: the folders were just
+        // RENAMED on disk, and the request's Pages instance still knew the
+        // old paths (the folder_sort keys are recomputed from the new ones).
         $roots = array_keys($this->pendingSubtreeReindex);
 
         foreach ($pages->instances() as $page) {

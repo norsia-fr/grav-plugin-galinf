@@ -153,7 +153,7 @@ class GalleryRenderer
     /**
      * Resolves the `src` parameter into a Grav route:
      *  - ''/'all'                  → '' (global gallery);
-     *  - 'article'/'self'/'page'   → route of $page;
+     *  - 'article'/'self'/'page'   → route of $page, in the default language;
      *  - '/some/thing'             → that route as is.
      */
     private static function resolveRoute(?PageInterface $page, string $source): string
@@ -163,9 +163,29 @@ class GalleryRenderer
             return '';
         }
         if (in_array(strtolower($source), ['article', 'self', 'page'], true)) {
-            return $page ? (string) $page->route() : '';
+            return $page ? self::defaultRoute($page) : '';
         }
         return '/' . ltrim($source, '/');
+    }
+
+    /**
+     * The page's route in the site's default language: the one the index
+     * holds (see DefaultLanguage). A translation shown under a translated
+     * slug would otherwise ask for a route with no image. Worked out by the
+     * core from the translation files (Page::translatedRoute), without
+     * switching languages; a core without it keeps the current route.
+     */
+    private static function defaultRoute(PageInterface $page): string
+    {
+        $route = (string) $page->route();
+        $language = Grav::instance()['language'];
+        if ($language->enabled() && !DefaultLanguage::isActive() && method_exists($page, 'translatedRoute')) {
+            $default = $page->translatedRoute((string) $language->getDefault());
+            if (\is_string($default) && $default !== '') {
+                return $default;
+            }
+        }
+        return $route;
     }
 
     /**
