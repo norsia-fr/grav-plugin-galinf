@@ -582,6 +582,12 @@ class Indexer
      * with a space goes between double quotes. A name is the file name
      * exactly (case included); a path is reduced to its file name.
      *
+     * Markdown images and links count too, as Admin Next's editor writes
+     * them when an image is dropped in (`![alt](file.jpg)`, a name with a
+     * space between `<…>`, `% # ? < >` percent-encoded): only the target is
+     * read, without its query (Grav's media actions, `?cropResize=…`) or
+     * fragment, then decoded. Both ways can be mixed in one list.
+     *
      * @return string[]|null
      */
     public static function selection(PageInterface $page): ?array
@@ -611,12 +617,23 @@ class Indexer
             return null;
         }
 
-        preg_match_all('~"([^"]*)"|([^\s,"]+)~u', $content, $tokens, PREG_SET_ORDER);
+        // In list order: a Markdown image or link (its target, between <…>
+        // or bare, with an optional title), a name between double quotes,
+        // or a bare name.
+        $pattern = '~!?\[(?:[^\[\]\n]|\[[^\]\n]*\])*\]\(\s*(?:<(?<angle>[^>\n]*)>|(?<url>[^\s()<>]+))'
+            . '(?:\s+(?:"[^"\n]*"|\'[^\'\n]*\'|\([^)\n]*\)))?\s*\)'
+            . '|"(?<quoted>[^"]*)"|(?<bare>[^\s,"]+)~u';
+        preg_match_all($pattern, $content, $tokens, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL);
         $names = [];
         foreach ($tokens as $t) {
-            // $t[1]: between double quotes; $t[2]: a bare name.
-            $name = basename(trim(($t[2] ?? '') !== '' ? $t[2] : $t[1]));
-            if ($name !== '' && $name !== '.' && !\in_array($name, $names, true)) {
+            $target = $t['angle'] ?? $t['url'];
+            if ($target !== null) {
+                $name = rawurldecode((string) preg_replace('~[?#].*$~s', '', $target));
+            } else {
+                $name = $t['quoted'] ?? (string) $t['bare'];
+            }
+            $name = basename(trim($name));
+            if ($name !== '' && $name !== '.' && $name !== '..' && !\in_array($name, $names, true)) {
                 $names[] = $name;
             }
         }

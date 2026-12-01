@@ -440,6 +440,10 @@ sunrise.jpg, harbour.jpg
 - Names are separated by **spaces, commas or line breaks**; a name with a
   space goes between **double quotes**. Give the **exact file name**, case
   included.
+- **Dropping the images** from the page's media into Admin Next's editor
+  works too: the Markdown it writes (`![sunrise.jpg](sunrise.jpg)`) is read
+  for its file name, and the images are not shown twice (the shortcode
+  replaces the whole block). Both ways can be mixed in one list.
 - `[galinf src="article"]…[/galinf]` works the same way. Only a list in the
   article's **own content** counts (in the default language's file on a
   multilingual site); if there are several, the first one wins. An empty
