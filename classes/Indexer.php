@@ -58,6 +58,9 @@ class Indexer
 
     private const NO_ISSUE = ['thumb_issue' => null, 'thumb_need' => null, 'thumb_left' => null];
 
+    /** @var string[] Names of the last article's selection that match none of its images. */
+    private array $selectionMissing = [];
+
     /**
      * @param string[] $templates   indexed templates (empty = any template)
      * @param string[] $roots        page/folder routes whose descendants are
@@ -442,7 +445,7 @@ class Indexer
         $before = $this->db->thumbPathsForRoute($route);
 
         $rows = $this->buildRows($page);
-        $this->db->replaceArticle($route, $rows);
+        $this->db->replaceArticle($route, $rows, $this->selectionMissing);
 
         $kept = [];
         foreach ($rows as $row) {
@@ -485,9 +488,19 @@ class Indexer
         // read per article, no object loaded).
         $commentStats = Comments::statsByFile($route);
 
+        // [galinf-article] selection: only the images it names, in its order
+        // (null: no selection, every image). The others are skipped before
+        // anything is done for them: no row, no thumbnail.
+        $selection = self::selection($page);
+        $wanted    = $selection === null ? null : array_flip($selection);
+        $matched   = [];
+
         // ->all() (not ->images()) because ->images() drops the formats Grav
         // does not process (gif); filtering on the allow list is done here.
         foreach ($media->all() as $filename => $medium) {
+            if ($wanted !== null && !isset($wanted[(string) $filename])) {
+                continue; // not in the article's selection
+            }
             $ext = strtolower((string) pathinfo((string) $filename, PATHINFO_EXTENSION));
             if (!\in_array($ext, $this->extensions, true)) {
                 continue; // not on the allow list (other media, svg, videos…)
@@ -529,7 +542,9 @@ class Indexer
                 'height'          => $height,
                 'article_title'   => $title,
                 'published_at'    => $publishedAt,
-                'sort_in_article' => $sort++,
+                // Selection: its order (gaps where a name is missing do not
+                // matter, only the order does).
+                'sort_in_article' => $wanted !== null ? $wanted[(string) $filename] : $sort++,
                 'animated'        => $animated,
                 'folder_sort'     => $folderSort,
                 'comments_count'  => $commentsCount,
@@ -539,9 +554,74 @@ class Indexer
                 'publish_at'      => $publishAt,
                 'unpublish_at'    => $unpublishAt,
             ];
+            $matched[(string) $filename] = true;
+        }
+
+        $this->selectionMissing = [];
+        if ($selection !== null) {
+            // Rows inserted in the selection's order: the global gallery
+            // breaks ties between images of one article by insertion order.
+            usort($rows, static fn(array $a, array $b): int => $a['sort_in_article'] <=> $b['sort_in_article']);
+            $this->selectionMissing = array_values(array_filter(
+                $selection,
+                static fn(string $name): bool => !isset($matched[$name])
+            ));
         }
 
         return $rows;
+    }
+
+    /**
+     * Names listed in the article's own `[galinf-article]…[/galinf-article]`
+     * (or `[galinf src="article"]…[/galinf]`), in order, duplicates removed.
+     * null: no such list, or an empty one (every image of the article).
+     *
+     * Read from the raw content of the page at indexing time, never when a
+     * gallery is shown (as the hiding tags). The first list in the page
+     * wins. Names are separated by spaces, commas or line breaks; a name
+     * with a space goes between double quotes. A name is the file name
+     * exactly (case included); a path is reduced to its file name.
+     *
+     * @return string[]|null
+     */
+    public static function selection(PageInterface $page): ?array
+    {
+        $raw = method_exists($page, 'rawMarkdown') ? (string) $page->rawMarkdown() : '';
+        if ($raw === '' || stripos($raw, '[galinf') === false) {
+            return null;
+        }
+
+        // The list may not hold another galinf tag: an opening tag with no
+        // closing one is a gallery without a list, not the start of one.
+        $body    = '((?:(?!\[/?galinf).)*?)';
+        $content = null;
+        $at      = PHP_INT_MAX;
+        if (preg_match('~\[galinf-article\b[^\]]*\]' . $body . '\[/galinf-article\]~is', $raw, $m, PREG_OFFSET_CAPTURE)) {
+            [$content, $at] = [$m[1][0], $m[0][1]];
+        }
+        if (preg_match_all('~\[galinf(?=[\s\]])([^\]]*)\]' . $body . '\[/galinf\]~is', $raw, $all, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
+            foreach ($all as $m) {
+                if ($m[0][1] < $at && preg_match('~\bsrc\s*=\s*(["\']?)(article|self|page)\1(?=[\s/]|$)~i', $m[1][0])) {
+                    [$content, $at] = [$m[2][0], $m[0][1]];
+                    break;
+                }
+            }
+        }
+        if ($content === null) {
+            return null;
+        }
+
+        preg_match_all('~"([^"]*)"|([^\s,"]+)~u', $content, $tokens, PREG_SET_ORDER);
+        $names = [];
+        foreach ($tokens as $t) {
+            // $t[1]: between double quotes; $t[2]: a bare name.
+            $name = basename(trim(($t[2] ?? '') !== '' ? $t[2] : $t[1]));
+            if ($name !== '' && $name !== '.' && !\in_array($name, $names, true)) {
+                $names[] = $name;
+            }
+        }
+
+        return $names ?: null;
     }
 
     /**

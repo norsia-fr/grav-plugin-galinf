@@ -110,6 +110,22 @@ class ReindexCommand extends ConsoleCommand
             $io->writeln(sprintf('%d image(s) without a thumbnail yet (none was made): run this command without --no-thumbs.', $missing['pending']));
         }
 
+        // [galinf-article] lists naming images their article does not have.
+        $selection = $stats['selection_missing'];
+        if ($selection['count'] > 0) {
+            $io->warning(sprintf(
+                '%d article(s) list images they do not have in [galinf-article]: those names are ignored.',
+                $selection['count']
+            ));
+            foreach ($selection['items'] as $item) {
+                $io->writeln(sprintf('   %s — %s', $item['route'], implode(', ', $item['names'])));
+            }
+            if ($selection['count'] > \count($selection['items'])) {
+                $io->writeln(sprintf('   … and %d more.', $selection['count'] - \count($selection['items'])));
+            }
+            $io->writeln('Correct the list (exact file names, case included), then save the article or run this command again.');
+        }
+
         return 0;
     }
 }

@@ -17,6 +17,12 @@ use Thunder\Shortcode\Shortcode\ShortcodeInterface;
  *   [galinf src="article"]         → media of the current page
  *   [galinf src="/blog/my-page"]   → media of a given page
  *   [galinf-article]               → shortcut for src="article"
+ *   [galinf-article]a.jpg b.jpg[/galinf-article]
+ *                                  → only these images of the article, in
+ *                                    this order (everywhere: the list is
+ *                                    read at indexing time, see
+ *                                    Indexer::selection; the content is
+ *                                    never shown)
  */
 class GalleryShortcode extends Shortcode
 {

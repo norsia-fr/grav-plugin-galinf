@@ -147,6 +147,8 @@ ICU:
       CAPTCHA_ISSUE_RECAPTCHA_KEYS: "Google reCAPTCHA is chosen as the anti-bot check (Comments tab), but its site key and secret key are not set in the Form plugin’s settings."
       ROUTE_ISSUE_TITLE: "Route option ignored."
       ROUTE_ISSUE_TEXT: "{keys}: the value in the plugin’s configuration file is not accepted (it must start with /, end with .json, use letters, digits, - _ /, stay out of the admin’s and the API’s routes, and differ from the two others). The default route is used instead."
+      SELECTION_MISSING_TITLE: "Names not found in an image selection."
+      SELECTION_MISSING_TEXT: "These names, listed in an article’s [galinf-article], match none of its images (typo, image renamed or deleted, format not included): they are ignored. Correct the list (exact file name, case included), then save the article."
       GROUP_ROUTINE: "Routine upkeep"
       GROUP_REBUILD: "Rebuild"
       KIND_HEAVY: "Heavy operation"

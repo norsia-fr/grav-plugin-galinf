@@ -128,6 +128,7 @@ Optional parameters in global mode:
 [galinf src="article"]            (current page)
 [galinf src="/blog/my-page"]      (a given page)
 [galinf-article]                  (shortcut for src="article")
+[galinf-article]a.jpg b.jpg[/galinf-article]   (only these images: see below)
 ```
 
 ### Twig function (in a theme template)
@@ -416,6 +417,45 @@ mobile):
   in Grav's cache: editing a page, a media or its metadata in the admin, or
   posting, approving or deleting a comment, shows at once; a `.meta.yaml`
   file changed by FTP or git shows within 10 minutes.
+
+## Choosing an article's images
+
+By default, an article's gallery holds **all** its images. To keep only some
+of them, list their file names inside `[galinf-article]`:
+
+```
+[galinf-article]
+sunrise.jpg, harbour.jpg
+"boat at night.jpg"
+[/galinf-article]
+```
+
+- **Only the listed images** are in the gallery: the article's own gallery,
+  `galinf_article()` and `galinf('/blog/my-trip')`, and the infinite gallery
+  too. The others are not indexed at all (no thumbnail is made for them).
+- **In the list's order**: it becomes the order of the images in the
+  article's gallery (the infinite gallery keeps its own sort, by date or page
+  order).
+- Names are separated by **spaces, commas or line breaks**; a name with a
+  space goes between **double quotes**. Give the **exact file name**, case
+  included.
+- `[galinf src="article"]…[/galinf]` works the same way. Only a list in the
+  article's **own content** counts (in the default language's file on a
+  multilingual site); if there are several, the first one wins. An empty
+  list, or none, means every image.
+- The list is read **at indexing time**, like the hiding tags: saving the
+  article in the admin applies it; after an edit made outside the admin, run
+  a reindex.
+- A **name that matches no image** (typo, image renamed or deleted, format
+  not included) is ignored; the Maintenance tab and `bin/plugin galinf
+  reindex` list such names.
+- The **hiding tags** below still apply to the listed images (`nogalinf`: in
+  the article's gallery only).
+- An image that leaves the list keeps its **comments**: they are not shown
+  while it is out of the gallery, and come back if it is listed again.
+- Like the hiding tags, a selection is a **display choice, not a
+  protection**: the images left out are still served to anyone who knows
+  their address.
 
 ## Hiding an image with a tag
 

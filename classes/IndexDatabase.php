@@ -111,7 +111,7 @@ class IndexDatabase
      * database goes through every step too, so it ends up with exactly the
      * same structure as an upgraded one.
      */
-    private const SCHEMA_VERSION = 2;
+    private const SCHEMA_VERSION = 3;
 
     /**
      * Brings the schema up to date. Called on every connection: once the
@@ -163,6 +163,17 @@ class IndexDatabase
             $db->exec('ALTER TABLE images ADD COLUMN thumb_issue TEXT');
             $db->exec('ALTER TABLE images ADD COLUMN thumb_need INTEGER');
             $db->exec('ALTER TABLE images ADD COLUMN thumb_left INTEGER');
+        }
+        if ($version < 3) {
+            // Names listed in an article's [galinf-article] selection that
+            // match none of its images (JSON list, in the list's order): one
+            // row per article that has some, written along with its images.
+            $db->exec(<<<'SQL'
+                CREATE TABLE IF NOT EXISTS selection_missing (
+                    article_route TEXT PRIMARY KEY,
+                    names         TEXT NOT NULL
+                )
+            SQL);
         }
     }
 
@@ -269,6 +280,7 @@ class IndexDatabase
     {
         $db = $this->connect();
         $db->exec('DROP TABLE IF EXISTS images');
+        $db->exec('DROP TABLE IF EXISTS selection_missing');
         $db->exec("DELETE FROM meta WHERE key = 'last_indexed_at'");
         // The table is recreated through every schema step, as for a new
         // database (the other tables are left as they are: IF NOT EXISTS).
@@ -281,11 +293,13 @@ class IndexDatabase
      * transaction. Handles creation / modification / removal of images
      * symmetrically: delete, then reinsert.
      *
-     * @param string  $route  Grav route of the article
-     * @param array[] $rows   Ready rows: image_path, width, height,
-     *                        article_title, published_at, sort_in_article
+     * @param string   $route   Grav route of the article
+     * @param array[]  $rows    Ready rows: image_path, width, height,
+     *                          article_title, published_at, sort_in_article
+     * @param string[] $missing names of its [galinf-article] selection that
+     *                          match none of its images
      */
-    public function replaceArticle(string $route, array $rows): void
+    public function replaceArticle(string $route, array $rows, array $missing = []): void
     {
         $db = $this->connect();
         $db->exec('BEGIN');
@@ -294,6 +308,16 @@ class IndexDatabase
             $del = $db->prepare('DELETE FROM images WHERE article_route = :route');
             $del->bindValue(':route', $route, SQLITE3_TEXT);
             $del->execute();
+
+            $del = $db->prepare('DELETE FROM selection_missing WHERE article_route = :route');
+            $del->bindValue(':route', $route, SQLITE3_TEXT);
+            $del->execute();
+            if ($missing) {
+                $sel = $db->prepare('INSERT INTO selection_missing (article_route, names) VALUES (:route, :names)');
+                $sel->bindValue(':route', $route, SQLITE3_TEXT);
+                $sel->bindValue(':names', json_encode(array_values($missing), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), SQLITE3_TEXT);
+                $sel->execute();
+            }
 
             $ins = $db->prepare(<<<'SQL'
                 INSERT INTO images
@@ -342,22 +366,25 @@ class IndexDatabase
     public function deleteArticle(string $route): void
     {
         $db = $this->connect();
-        $stmt = $db->prepare('DELETE FROM images WHERE article_route = :route');
-        $stmt->bindValue(':route', $route, SQLITE3_TEXT);
-        $stmt->execute();
+        foreach (['images', 'selection_missing'] as $table) {
+            $stmt = $db->prepare("DELETE FROM {$table} WHERE article_route = :route");
+            $stmt->bindValue(':route', $route, SQLITE3_TEXT);
+            $stmt->execute();
+        }
         $this->touch();
     }
 
     /**
      * Routes of every article in the index (cleanup of vanished articles at
-     * the end of a reindex).
+     * the end of a reindex), those whose selection matched no image
+     * included.
      *
      * @return string[]
      */
     public function articleRoutes(): array
     {
         $db = $this->connect();
-        $res = $db->query('SELECT DISTINCT article_route FROM images');
+        $res = $db->query('SELECT article_route FROM images UNION SELECT article_route FROM selection_missing');
 
         $routes = [];
         while ($row = $res->fetchArray(SQLITE3_NUM)) {
@@ -374,9 +401,11 @@ class IndexDatabase
     public function deleteSubtree(string $route): void
     {
         $db = $this->connect();
-        $stmt = $db->prepare('DELETE FROM images WHERE ' . self::SUBTREE);
-        self::bindSubtree($stmt, $route);
-        $stmt->execute();
+        foreach (['images', 'selection_missing'] as $table) {
+            $stmt = $db->prepare("DELETE FROM {$table} WHERE " . self::SUBTREE);
+            self::bindSubtree($stmt, $route);
+            $stmt->execute();
+        }
         $this->touch();
     }
 
@@ -1041,6 +1070,28 @@ class IndexDatabase
     /**
      * @return array{image_path:string, article_route:string, width:int, height:int, animated:int, thumb_path:?string, thumb_issue:?string, thumb_need:?int, thumb_left:?int}|null
      */
+    /**
+     * Articles whose [galinf-article] selection names images they do not
+     * have, by route: at most $limit of them, plus the total count.
+     *
+     * @return array{count:int, items:array<int, array{route:string, names:string[]}>}
+     */
+    public function selectionMissing(int $limit = 20): array
+    {
+        $db = $this->connect();
+        $count = (int) $db->querySingle('SELECT COUNT(*) FROM selection_missing');
+        $stmt = $db->prepare('SELECT article_route, names FROM selection_missing ORDER BY article_route LIMIT :limit');
+        $stmt->bindValue(':limit', max(0, $limit), SQLITE3_INTEGER);
+        $res = $stmt->execute();
+
+        $items = [];
+        while ($row = $res->fetchArray(SQLITE3_ASSOC)) {
+            $names = json_decode((string) $row['names'], true);
+            $items[] = ['route' => (string) $row['article_route'], 'names' => \is_array($names) ? array_map('strval', $names) : []];
+        }
+        return ['count' => $count, 'items' => $items];
+    }
+
     public function findImage(string $imagePath): ?array
     {
         $db = $this->connect();

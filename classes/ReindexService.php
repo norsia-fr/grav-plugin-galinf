@@ -27,7 +27,7 @@ class ReindexService
      *        fn(int $done, int $total, string $route, int $images, int $imagesTotal)
      *        (CLI: progress bar; API/button: null = silent)
      * @param string        $thumbs    Indexer::THUMBS_* (missing | none | all)
-     * @return array{articles:int, images:int, thumbs_created:int, pruned:int, total:int, last_indexed_at:?int, missing_thumbs:array}
+     * @return array{articles:int, images:int, thumbs_created:int, pruned:int, total:int, last_indexed_at:?int, missing_thumbs:array, selection_missing:array}
      */
     public static function run(bool $clear = false, ?callable $progress = null, string $thumbs = Indexer::THUMBS_MISSING): array
     {
@@ -70,6 +70,7 @@ class ReindexService
             'total'           => $db->countAllImages(),
             'last_indexed_at' => $db->lastIndexedAt(),
             'missing_thumbs'  => self::missingThumbs($db),
+            'selection_missing' => $db->selectionMissing(),
         ];
     }
 
@@ -157,6 +158,7 @@ class ReindexService
                 'total_images'    => $db->countAllImages(),
                 'last_indexed_at' => $db->lastIndexedAt(),
                 'missing_thumbs'  => self::missingThumbs($db),
+                'selection_missing' => $db->selectionMissing(),
             ];
         }
 
@@ -509,6 +511,9 @@ class ReindexService
             'last_indexed_at' => $db->lastIndexedAt(),
             'missing_thumbs'  => self::missingThumbs($db),
             'last_runs'       => self::lastRuns($db),
+            // [galinf-article] selections naming images their article does
+            // not have: {count, items: [{route, names}]}.
+            'selection_missing' => $db->selectionMissing(),
             // Comments left without their page or their image (never purged
             // on their own): {pages, images}.
             'orphan_comments' => Comments::orphanCounts(),

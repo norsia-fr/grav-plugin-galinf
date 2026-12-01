@@ -147,6 +147,8 @@ ICU:
       CAPTCHA_ISSUE_RECAPTCHA_KEYS: "Google reCAPTCHA est choisi comme vérification anti-robot (onglet Commentaires), mais sa clé de site et sa clé secrète ne sont pas renseignées dans les réglages du plugin Form."
       ROUTE_ISSUE_TITLE: "Option de route ignorée."
       ROUTE_ISSUE_TEXT: "{keys} : la valeur du fichier de configuration du plugin n’est pas acceptée (elle doit commencer par /, finir par .json, n’utiliser que lettres, chiffres, - _ /, rester hors des routes de l’admin et de l’API, et différer des deux autres). La route par défaut est utilisée à la place."
+      SELECTION_MISSING_TITLE: "Noms introuvables dans une sélection d’images."
+      SELECTION_MISSING_TEXT: "Ces noms, listés dans le [galinf-article] d’un article, ne correspondent à aucune de ses images (faute de frappe, image renommée ou supprimée, format non inclus) : ils sont ignorés. Corrigez la liste (nom exact du fichier, majuscules comprises), puis enregistrez l’article."
       GROUP_ROUTINE: "Entretien courant"
       GROUP_REBUILD: "Reconstruction"
       KIND_HEAVY: "Opération lourde"

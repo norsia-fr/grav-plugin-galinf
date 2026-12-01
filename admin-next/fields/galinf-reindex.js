@@ -456,6 +456,21 @@ class GalinfReindexField extends HTMLElement {
             <strong>${T('ROUTE_ISSUE_TITLE')}</strong> ${T('ROUTE_ISSUE_TEXT', { keys: keys.map((k) => this._esc(k)).join(', ') })}</div>`;
     }
 
+    // [galinf-article] lists naming images their article does not have
+    // (typo, image renamed or deleted): those names are ignored, say which.
+    _selectionHtml() {
+        const sel = this._stats?.selection_missing;
+        const items = sel?.items || [];
+        if (!items.length) return '';
+        const more = (sel.count || 0) - items.length;
+        return `<div class="missing scope" role="status">
+            <strong>${T('SELECTION_MISSING_TITLE')}</strong> ${T('SELECTION_MISSING_TEXT')}
+            <ul>${items.map((i) => `<li><span class="name"><span class="path">${this._esc(i.route)}</span> — ${
+                (i.names || []).map((n) => this._esc(n)).join(', ')}</span></li>`).join('')}</ul>
+            ${more > 0 ? `<p class="note">${T('MISSING_MORE', { n: more })}</p>` : ''}
+        </div>`;
+    }
+
     // Figures header of the block: three markers readable at a glance.
     _tilesHtml() {
         if (!this._stats) return `<div class="tiles"><div class="tile"><b>—</b><span>${T('STATS_UNAVAILABLE')}</span></div></div>`;
@@ -730,6 +745,7 @@ class GalinfReindexField extends HTMLElement {
             ${this._scopeHtml()}
             ${this._captchaHtml()}
             ${this._routeHtml()}
+            ${this._selectionHtml()}
             <div class="box">
                 ${this._tilesHtml()}
                 <div class="body">
