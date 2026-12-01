@@ -118,6 +118,10 @@ class GalinfUninstallField extends HTMLElement {
                     --g-danger: var(--destructive, #dc2626);
                     --g-success: var(--success, #15803d);
                     --g-radius: var(--radius, .5rem);
+                    --g-fg: var(--foreground, currentColor);
+                    --g-input: var(--input, var(--g-border));
+                    --g-ok-fg: color-mix(in oklab, var(--g-success) 74%, var(--g-fg));
+                    --g-bad-fg: color-mix(in oklab, var(--g-danger) 62%, var(--g-fg));
                 }
                 .box {
                     padding: .85rem 1rem;
@@ -129,21 +133,22 @@ class GalinfUninstallField extends HTMLElement {
                 .chip {
                     flex: none; display: grid; place-items: center;
                     width: 2.25rem; height: 2.25rem; border-radius: 999px;
-                    background: var(--g-muted); color: var(--g-danger);
+                    background: var(--g-muted); color: var(--g-bad-fg);
                 }
-                .what { flex: 1; font-size: .85rem; line-height: 1.45; }
-                .what > strong { display: block; font-size: .92rem; }
+                .what { flex: 1; font-size: var(--text-sm, .875rem); line-height: 1.45; }
+                .what > strong { display: block; }
                 .what span { color: var(--g-soft); }
                 label {
                     display: flex; align-items: center; gap: .4rem;
-                    margin-top: .4rem; cursor: pointer; color: var(--g-danger);
+                    margin-top: .4rem; cursor: pointer; color: var(--g-bad-fg);
                 }
                 .act {
                     flex: none; min-width: 15.5rem;
                     padding: .5rem .9rem;
-                    border: 1px solid var(--g-danger); border-radius: calc(var(--g-radius) - 2px);
-                    background: transparent; color: var(--g-danger);
-                    font: inherit; font-size: .88rem; font-weight: 500; cursor: pointer;
+                    border: 1px solid color-mix(in srgb, var(--g-danger) 60%, var(--g-border));
+                    border-radius: var(--radius-md, 6px);
+                    background: transparent; color: var(--g-bad-fg);
+                    font: inherit; font-size: var(--text-sm, .875rem); font-weight: 500; cursor: pointer;
                 }
                 .act:hover:not([disabled]) { background: color-mix(in srgb, var(--g-danger) 12%, transparent); }
                 button[disabled] { opacity: .55; cursor: default; }
@@ -151,22 +156,24 @@ class GalinfUninstallField extends HTMLElement {
                     .action { flex-wrap: wrap; }
                     .act { min-width: 0; width: 100%; }
                 }
-                .result {
-                    margin-top: .75rem;
-                    padding: .6rem .8rem;
-                    border-radius: 6px;
-                    color: #fff; font-size: .95rem;
+                /* Result: the notice look of the Maintenance tab. */
+                .notice {
+                    margin-top: .75rem; padding: .7rem .9rem;
+                    border: 1px solid color-mix(in srgb, var(--n) 35%, transparent);
+                    border-radius: var(--g-radius);
+                    background: color-mix(in srgb, var(--n) 10%, transparent);
+                    font-size: var(--text-sm, .875rem); line-height: 1.5;
                 }
-                .result.ok { background: var(--g-success); }
-                .result.error { background: var(--g-danger); }
-                .result strong { display: block; font-size: 1.05rem; }
-                .result button {
-                    display: block;
-                    margin-top: .55rem; padding: .3rem .7rem;
-                    border: 1px solid #fff; border-radius: 6px;
-                    background: transparent; color: #fff;
-                    font-size: .85rem; cursor: pointer;
+                .notice.ok { --n: var(--g-success); --n-fg: var(--g-ok-fg); }
+                .notice.bad { --n: var(--g-danger); --n-fg: var(--g-bad-fg); }
+                .notice .title { display: block; color: var(--n-fg); font-weight: 600; font-size: var(--text-base, 1rem); }
+                .btn {
+                    display: block; margin-top: .5rem; padding: .3rem .7rem;
+                    border: 1px solid var(--g-input); border-radius: var(--radius-md, 6px);
+                    background: transparent; color: inherit;
+                    font: inherit; font-size: var(--text-xs, .75rem); font-weight: 500; cursor: pointer;
                 }
+                .btn:hover { background: var(--g-muted); }
             </style>
             <div class="box">
                 <div class="action">
@@ -179,10 +186,10 @@ class GalinfUninstallField extends HTMLElement {
                     <button id="rm" class="act" ${off}>${T(this._busy ? 'UN_BUSY' : 'UN_BUTTON')}</button>
                 </div>
                 ${r ? `
-                <div class="result ${r.kind}" role="status">
-                    <strong>${this._esc(r.title)}</strong>
+                <div class="notice ${r.kind === 'ok' ? 'ok' : 'bad'}" role="status">
+                    <strong class="title">${this._esc(r.title)}</strong>
                     <span>${this._esc(r.text)}</span>
-                    <button id="close">${T('CLOSE')}</button>
+                    <button id="close" class="btn">${T('CLOSE')}</button>
                 </div>` : ''}
             </div>
         `;

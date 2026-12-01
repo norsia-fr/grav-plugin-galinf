@@ -375,10 +375,10 @@ class GalinfReindexField extends HTMLElement {
         const r = this._result;
         if (!r || this._job || this._shrink) return '';
         return `
-            <div class="prog result ${r.kind}" role="status">
-                <strong>${this._esc(r.title)}</strong>
+            <div class="notice result ${({ ok: 'ok', stopped: 'warn', error: 'bad' })[r.kind] || 'info'}" role="status">
+                <strong class="title">${this._esc(r.title)}</strong>
                 <span>${this._esc(r.text)}</span>
-                <button id="close">${T('CLOSE')}</button>
+                <button id="close" class="btn">${T('CLOSE')}</button>
             </div>`;
     }
 
@@ -408,7 +408,7 @@ class GalinfReindexField extends HTMLElement {
                     ? T('JOB_REMAINING', { duration: this._duration((Date.now() - since) / 1000 * (j.total - j.done) / j.done) }) : ''}
                 ${T('JOB_KEEP_OPEN')}</span>
                 <div class="bar"><div style="width:${pct}%"></div></div>
-                <button id="stop" ${j.stop ? 'disabled' : ''}>
+                <button id="stop" class="btn" ${j.stop ? 'disabled' : ''}>
                     ${T(j.stop ? (purge ? 'JOB_STOPPING_FOLDER' : 'JOB_STOPPING') : 'JOB_STOP')}</button>
             </div>`;
     }
@@ -434,8 +434,8 @@ class GalinfReindexField extends HTMLElement {
     // No page chosen yet (default after installing): say where to choose.
     _scopeHtml() {
         if (!this._stats?.scope_empty) return '';
-        return `<div class="missing scope" role="status">
-            <strong>${T('SCOPE_EMPTY_TITLE')}</strong> ${T('SCOPE_EMPTY_TEXT')}</div>`;
+        return `<div class="notice info" role="status">
+            <strong class="title">${T('SCOPE_EMPTY_TITLE')}</strong> ${T('SCOPE_EMPTY_TEXT')}</div>`;
     }
 
     // Comment captcha that cannot work (Form plugin missing, Turnstile keys
@@ -443,8 +443,8 @@ class GalinfReindexField extends HTMLElement {
     _captchaHtml() {
         const issue = this._stats?.captcha_issue;
         if (!issue) return '';
-        return `<div class="missing scope" role="status">
-            <strong>${T('CAPTCHA_ISSUE_TITLE')}</strong> ${T('CAPTCHA_ISSUE_' + String(issue).toUpperCase())}</div>`;
+        return `<div class="notice bad" role="status">
+            <strong class="title">${T('CAPTCHA_ISSUE_TITLE')}</strong> ${T('CAPTCHA_ISSUE_' + String(issue).toUpperCase())}</div>`;
     }
 
     // Route options refused (written by hand or through the API): the
@@ -452,8 +452,9 @@ class GalinfReindexField extends HTMLElement {
     _routeHtml() {
         const keys = this._stats?.route_issues || [];
         if (!keys.length) return '';
-        return `<div class="missing scope" role="status">
-            <strong>${T('ROUTE_ISSUE_TITLE')}</strong> ${T('ROUTE_ISSUE_TEXT', { keys: keys.map((k) => this._esc(k)).join(', ') })}</div>`;
+        return `<div class="notice warn" role="status">
+            <strong class="title">${T('ROUTE_ISSUE_TITLE')}</strong> ${T('ROUTE_ISSUE_TEXT', { keys: keys.map((k) => this._esc(k)).join(', ') })}
+            ${this._details(T('ROUTE_ISSUE_MORE'))}</div>`;
     }
 
     // [galinf-article] lists naming images their article does not have
@@ -463,12 +464,19 @@ class GalinfReindexField extends HTMLElement {
         const items = sel?.items || [];
         if (!items.length) return '';
         const more = (sel.count || 0) - items.length;
-        return `<div class="missing scope" role="status">
-            <strong>${T('SELECTION_MISSING_TITLE')}</strong> ${T('SELECTION_MISSING_TEXT')}
+        return `<div class="notice warn missing" role="status">
+            <strong class="title">${T('SELECTION_MISSING_TITLE')}</strong> ${T('SELECTION_MISSING_TEXT')}
+            ${this._details(T('SELECTION_MISSING_MORE'))}
             <ul>${items.map((i) => `<li><span class="name"><span class="path">${this._esc(i.route)}</span> — ${
                 (i.names || []).map((n) => this._esc(n)).join(', ')}</span></li>`).join('')}</ul>
             ${more > 0 ? `<p class="note">${T('MISSING_MORE', { n: more })}</p>` : ''}
         </div>`;
+    }
+
+    // The explanation a reader needs once: folded under "Details", the
+    // sentence to act on stays visible.
+    _details(text) {
+        return text ? `<details><summary>${T('DETAILS')}</summary><p>${text}</p></details>` : '';
     }
 
     // Figures header of the block: three markers readable at a glance.
@@ -551,7 +559,7 @@ class GalinfReindexField extends HTMLElement {
                 ${this._shrink?.current === i.image_path ? `<span class="doing">${T('SHRINK_DOING')}</span>` : ''}
                 ${err ? `<span class="err">${this._esc(T('SHRINK_FAILED', { reason: err }))}</span>` : ''}</span>
                 ${canShrink(i)
-                    ? `<button class="one" data-path="${path}" ${off}>${T('SHRINK')}</button>` : ''}
+                    ? `<button class="btn risky one" data-path="${path}" ${off}>${T('SHRINK')}</button>` : ''}
             </li>`;
         }).join('');
         const listed = m.listed ?? 0;
@@ -574,7 +582,7 @@ class GalinfReindexField extends HTMLElement {
             <div class="tools">
                 <label><input type="checkbox" id="all" ${off}
                     ${selected.length === reducible.length ? 'checked' : ''}> ${T('SELECT_ALL')}</label>
-                <button id="sel" ${off || (selected.length ? '' : 'disabled')}>
+                <button id="sel" class="btn risky" ${off || (selected.length ? '' : 'disabled')}>
                     ${T('SHRINK_SELECTION', { n: selected.length })}</button>
             </div>
             ${this._shrink ? `
@@ -585,7 +593,7 @@ class GalinfReindexField extends HTMLElement {
             </div>` : ''}` : '';
 
         return `
-            <div class="missing">
+            <div class="notice warn missing thumbs">
                 ${listed ? `<p class="head">${T('MISSING_HEAD', { count: `<strong>${T('MISSING_COUNT', { n: listed })}</strong>` })}
                     ${parts.length ? `<span class="by">${parts.join(', ')}.</span>` : ''}</p>` : ''}
                 ${m.pending ? `<p class="pending">${T('MISSING_PENDING', { n: m.pending, action: `<strong>${T('ACT_MISSING')}</strong>` })}</p>` : ''}
@@ -599,19 +607,35 @@ class GalinfReindexField extends HTMLElement {
             <style>
                 /* Admin Next theme tokens (inherited through the shadow DOM),
                    with fallbacks: the block follows the admin's light/dark
-                   theme and accent color. */
+                   theme and accent color. No color is written in hex below:
+                   a hex value does not change with the theme. */
                 :host {
                     display: block;
+                    --g-fg: var(--foreground, currentColor);
                     --g-primary: var(--primary, #2563eb);
                     --g-on-primary: var(--primary-foreground, #fff);
                     --g-border: var(--border, rgba(128, 128, 128, .35));
+                    --g-input: var(--input, var(--g-border));
                     --g-card: var(--card, transparent);
                     --g-muted: var(--muted, rgba(128, 128, 128, .12));
                     --g-soft: var(--muted-foreground, #6b7280);
                     --g-danger: var(--destructive, #dc2626);
                     --g-success: var(--success, #15803d);
                     --g-warning: var(--warning, #d97706);
+                    /* Text shades: the four colors are fills; mixed toward
+                       the theme's own text color they stay readable on a
+                       light or a dark background alike. */
+                    --g-info-fg: color-mix(in oklab, var(--g-primary) 82%, var(--g-fg));
+                    --g-ok-fg: color-mix(in oklab, var(--g-success) 74%, var(--g-fg));
+                    --g-warn-fg: color-mix(in oklab, var(--g-warning) 62%, var(--g-fg));
+                    --g-bad-fg: color-mix(in oklab, var(--g-danger) 62%, var(--g-fg));
                     --g-radius: var(--radius, .5rem);
+                    --g-radius-ctl: var(--radius-md, 6px);
+                    /* Admin Next's type scale. */
+                    --g-text-xs: var(--text-xs, .75rem);
+                    --g-text-sm: var(--text-sm, .875rem);
+                    --g-text-base: var(--text-base, 1rem);
+                    --g-text-lg: var(--text-lg, 1.125rem);
                 }
                 .box {
                     border: 1px solid var(--g-border);
@@ -625,13 +649,13 @@ class GalinfReindexField extends HTMLElement {
                     border-bottom: 1px solid var(--g-border);
                 }
                 .tile { padding: .8rem 1rem; background: var(--g-card); }
-                .tile b { display: block; font-size: 1.25rem; font-weight: 600; line-height: 1.2; }
-                .tile span { font-size: .78rem; color: var(--g-soft); }
-                .tile.warn b { color: var(--g-warning); }
+                .tile b { display: block; font-size: var(--g-text-lg); font-weight: 600; line-height: 1.3; }
+                .tile span { font-size: var(--g-text-xs); color: var(--g-soft); }
+                .tile.warn b { color: var(--g-warn-fg); }
                 .body { padding: 0 1rem .4rem; }
                 .group h4 {
                     margin: 1rem 0 .15rem;
-                    font-size: .72rem; font-weight: 600; letter-spacing: .06em;
+                    font-size: var(--g-text-xs); font-weight: 600; letter-spacing: .06em;
                     text-transform: uppercase; color: var(--g-soft);
                 }
                 .action {
@@ -646,33 +670,33 @@ class GalinfReindexField extends HTMLElement {
                     background: var(--g-muted); color: var(--g-soft);
                 }
                 .action.primary .chip { background: var(--g-primary); color: var(--g-on-primary); }
-                .action.heavy .chip { color: var(--g-danger); }
-                .action.delete .chip { color: var(--g-warning); }
+                .action.heavy .chip { color: var(--g-bad-fg); }
+                .action.delete .chip { color: var(--g-warn-fg); }
                 .badge {
                     display: inline-block; margin-inline-start: .4rem; padding: .05rem .45rem;
-                    border-radius: 999px; vertical-align: .1em;
-                    font-size: .68rem; font-weight: 600; letter-spacing: .02em;
+                    border-radius: var(--g-radius-ctl); vertical-align: .1em;
+                    font-size: .6875rem; font-weight: 500;
                 }
-                .badge.heavy { color: var(--g-danger); background: color-mix(in srgb, var(--g-danger) 14%, transparent); }
-                .badge.delete { color: var(--g-warning); background: color-mix(in srgb, var(--g-warning) 16%, transparent); }
-                .what { flex: 1; font-size: .85rem; line-height: 1.45; }
-                .what strong { display: block; font-size: .92rem; }
+                .badge.heavy { color: var(--g-bad-fg); background: color-mix(in srgb, var(--g-danger) 12%, transparent); }
+                .badge.delete { color: var(--g-warn-fg); background: color-mix(in srgb, var(--g-warning) 14%, transparent); }
+                .what { flex: 1; font-size: var(--g-text-sm); line-height: 1.45; }
+                .what strong { display: block; }
                 .what span { color: var(--g-soft); }
-                .what em { display: block; margin-top: .15rem; font-style: normal; font-size: .78rem; color: var(--g-soft); opacity: .85; }
+                .what em { display: block; margin-top: .15rem; font-style: normal; font-size: var(--g-text-xs); color: var(--g-soft); opacity: .85; }
                 .act {
                     flex: none; min-width: 15.5rem;
                     padding: .5rem .9rem;
-                    border: 1px solid var(--g-border); border-radius: calc(var(--g-radius) - 2px);
+                    border: 1px solid var(--g-input); border-radius: var(--g-radius-ctl);
                     background: transparent; color: inherit;
-                    font: inherit; font-size: .88rem; font-weight: 500; cursor: pointer;
+                    font: inherit; font-size: var(--g-text-sm); font-weight: 500; cursor: pointer;
                     transition: background .15s, filter .15s;
                 }
                 .act:hover:not([disabled]) { background: var(--g-muted); }
                 .act.primary { border-color: var(--g-primary); background: var(--g-primary); color: var(--g-on-primary); }
                 .act.primary:hover:not([disabled]) { background: var(--g-primary); filter: brightness(1.1); }
-                .act.heavy { border-color: var(--g-danger); color: var(--g-danger); }
+                .act.heavy { border-color: color-mix(in srgb, var(--g-danger) 60%, var(--g-border)); color: var(--g-bad-fg); }
                 .act.heavy:hover:not([disabled]) { background: color-mix(in srgb, var(--g-danger) 12%, transparent); }
-                .act.delete { border-color: var(--g-warning); color: var(--g-warning); }
+                .act.delete { border-color: color-mix(in srgb, var(--g-warning) 60%, var(--g-border)); color: var(--g-warn-fg); }
                 .act.delete:hover:not([disabled]) { background: color-mix(in srgb, var(--g-warning) 12%, transparent); }
                 button[disabled] { opacity: .55; cursor: default; }
                 @media (max-width: 640px) {
@@ -680,41 +704,69 @@ class GalinfReindexField extends HTMLElement {
                     .action { flex-wrap: wrap; }
                     .act { min-width: 0; width: 100%; }
                 }
-                .prog {
-                    margin: .6rem 0;
-                    padding: .7rem .9rem;
-                    border-radius: calc(var(--g-radius) - 2px);
-                    background: var(--g-warning); color: #fff;
-                    font-size: .95rem;
+
+                /* Notices: ONE look for every message of the plugin — a
+                   light wash of the tone, a thin tinted border, the title in
+                   the tone's text shade (as Admin Next's badges). Tones:
+                   info (nothing wrong, something to know or to do), warn
+                   (something does not work as expected), bad (something
+                   is blocked), ok (an operation succeeded). */
+                .notice {
+                    margin: 0 0 .75rem; padding: .7rem .9rem;
+                    border: 1px solid color-mix(in srgb, var(--n) 35%, transparent);
+                    border-radius: var(--g-radius);
+                    background: color-mix(in srgb, var(--n) 10%, transparent);
+                    font-size: var(--g-text-sm); line-height: 1.5;
                 }
-                .prog.job { background: var(--g-primary); color: var(--g-on-primary); margin: 1rem 0 0; }
-                .prog.result { margin: 1rem 0 0; }
-                .prog.result.ok { background: var(--g-success); }
-                .prog.result.stopped { background: var(--g-warning); }
-                .prog.result.error { background: var(--g-danger); }
-                .prog strong { display: block; font-size: 1.05rem; }
+                .notice.info { --n: var(--g-primary); --n-fg: var(--g-info-fg); }
+                .notice.warn { --n: var(--g-warning); --n-fg: var(--g-warn-fg); }
+                .notice.bad { --n: var(--g-danger); --n-fg: var(--g-bad-fg); }
+                .notice.ok { --n: var(--g-success); --n-fg: var(--g-ok-fg); }
+                .notice .title { color: var(--n-fg); font-weight: 600; }
+                .notice.result { margin: 1rem 0 0; }
+                .notice.result .title { display: block; font-size: var(--g-text-base); }
+                .notice details { margin-top: .25rem; }
+                .notice summary { cursor: pointer; color: var(--g-soft); font-size: var(--g-text-xs); }
+                .notice details p { margin: .25rem 0 0; color: var(--g-soft); }
+
+                /* Small neutral button (Admin Next's "sm" outline). One that
+                   changes files for good (.risky) stays neutral until aimed
+                   at: no saturated color at rest. */
+                .btn {
+                    padding: .3rem .7rem;
+                    border: 1px solid var(--g-input); border-radius: var(--g-radius-ctl);
+                    background: transparent; color: inherit;
+                    font: inherit; font-size: var(--g-text-xs); font-weight: 500;
+                    cursor: pointer; white-space: nowrap;
+                }
+                .btn:hover:not([disabled]) { background: var(--g-muted); }
+                .btn.risky:hover:not([disabled]), .btn.risky:focus-visible {
+                    color: var(--g-warn-fg);
+                    border-color: color-mix(in srgb, var(--g-warning) 55%, var(--g-border));
+                    background: color-mix(in srgb, var(--g-warning) 10%, transparent);
+                }
+                .notice .btn { display: inline-block; margin-top: .5rem; }
+
+                /* Work in progress: the one filled banner, in the accent
+                   color of the admin's primary buttons. */
+                .prog {
+                    margin: 1rem 0 0; padding: .7rem .9rem;
+                    border-radius: var(--g-radius);
+                    background: var(--g-primary); color: var(--g-on-primary);
+                    font-size: var(--g-text-sm); line-height: 1.5;
+                }
+                .prog strong { display: block; font-size: var(--g-text-base); }
                 .prog .bar {
                     height: 8px; margin-top: .45rem;
                     border-radius: 4px; overflow: hidden;
-                    background: rgba(255, 255, 255, .35);
+                    background: color-mix(in srgb, var(--g-on-primary) 30%, transparent);
                 }
-                .prog .bar div { height: 100%; background: #fff; transition: width .3s; }
-                .prog #stop, .prog #close {
-                    margin-top: .55rem; padding: .3rem .7rem;
-                    border: 1px solid currentColor; border-radius: calc(var(--g-radius) - 2px);
-                    background: transparent; color: inherit;
-                    font: inherit; font-size: .85rem; cursor: pointer;
-                }
-                .missing {
-                    margin-top: .75rem;
-                    padding: .75rem .9rem;
-                    border: 1px solid color-mix(in srgb, var(--g-warning) 45%, transparent);
-                    border-inline-start: 4px solid var(--g-warning);
-                    border-radius: var(--g-radius);
-                    background: color-mix(in srgb, var(--g-warning) 8%, transparent);
-                    font-size: .85rem;
-                    line-height: 1.45;
-                }
+                .prog .bar div { height: 100%; background: var(--g-on-primary); transition: width .3s; }
+                .prog .btn { margin-top: .55rem; border-color: currentColor; }
+                .prog .btn:hover:not([disabled]) { background: color-mix(in srgb, var(--g-on-primary) 15%, transparent); }
+
+                /* Images without a thumbnail: a "warn" notice with a list. */
+                .notice.thumbs { margin: .75rem 0 0; }
                 .missing ul { list-style: none; margin: .4rem 0 0; padding: 0; }
                 .missing li { display: flex; align-items: center; gap: .6rem; padding: .25rem 0; }
                 .missing .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -726,26 +778,20 @@ class GalinfReindexField extends HTMLElement {
                     padding-bottom: .5rem;
                     border-bottom: 1px solid color-mix(in srgb, var(--g-warning) 30%, transparent);
                 }
+                .missing .tools .btn { margin: 0; }
                 .missing label { display: inline-flex; align-items: center; gap: .4rem; cursor: pointer; }
-                .missing button {
-                    padding: .3rem .65rem;
-                    border: 0; border-radius: calc(var(--g-radius) - 2px);
-                    background: var(--g-warning); color: #fff;
-                    font: inherit; font-size: .82rem; cursor: pointer; white-space: nowrap;
-                }
-                .missing button:hover:not([disabled]) { filter: brightness(.92); }
-                .missing .err { display: block; color: var(--g-danger); }
-                .missing .target { display: block; opacity: .8; }
-                .missing .why { display: block; opacity: .9; }
+                .missing .err { display: block; color: var(--g-bad-fg); }
+                .missing .target { display: block; color: var(--g-soft); }
+                .missing .why { display: block; }
                 .missing .head, .missing .pending { margin: 0 0 .3rem; }
+                .missing .head strong { color: var(--g-warn-fg); }
                 .missing .by { display: block; }
-                .missing .doing { display: block; color: var(--g-warning); font-weight: 600; }
-                .missing.scope { margin: 0 0 .75rem; }
+                .missing .doing { display: block; color: var(--g-warn-fg); font-weight: 600; }
             </style>
-            ${this._scopeHtml()}
             ${this._captchaHtml()}
             ${this._routeHtml()}
             ${this._selectionHtml()}
+            ${this._scopeHtml()}
             <div class="box">
                 ${this._tilesHtml()}
                 <div class="body">

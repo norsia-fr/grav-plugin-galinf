@@ -107,11 +107,13 @@ class GalinfExtensionsNoteField extends HTMLElement {
     _render() {
         if (!this.shadowRoot) return;
         const g = this._groups();
+        // Tone: SVG is left out on purpose (info); the others will not
+        // show as the admin expects (warn).
         const notes = [
-            ['EXT_NOTE', g.refused],
-            ['EXT_UNKNOWN', g.unknown],
-            ['EXT_BROWSER', g.browser],
-            ['EXT_THUMB', g.thumb],
+            ['EXT_NOTE', g.refused, 'info'],
+            ['EXT_UNKNOWN', g.unknown, 'warn'],
+            ['EXT_BROWSER', g.browser, 'warn'],
+            ['EXT_THUMB', g.thumb, 'warn'],
         ].filter(([, exts]) => exts.length);
         if (!notes.length) {
             this.shadowRoot.innerHTML = '';
@@ -119,23 +121,42 @@ class GalinfExtensionsNoteField extends HTMLElement {
         }
         this.shadowRoot.innerHTML = `
             <style>
-                :host { display: block; }
-                .note + .note { margin-top: .5rem; }
-                .note {
-                    padding: .7rem .9rem;
-                    border: 1px solid var(--border, rgba(128, 128, 128, .35));
-                    border-inline-start: 3px solid var(--warning, #d97706);
-                    border-radius: var(--radius, .5rem);
-                    background: var(--muted, rgba(128, 128, 128, .08));
-                    font-size: .85rem; line-height: 1.45;
+                /* Same notice look as the Maintenance tab (galinf-reindex.js),
+                   from Admin Next's theme tokens: no hex color, so it
+                   follows the light and dark themes. */
+                :host {
+                    display: block;
+                    --g-fg: var(--foreground, currentColor);
+                    --g-primary: var(--primary, #2563eb);
+                    --g-warning: var(--warning, #d97706);
+                    --g-soft: var(--muted-foreground, #6b7280);
+                    --g-info-fg: color-mix(in oklab, var(--g-primary) 82%, var(--g-fg));
+                    --g-warn-fg: color-mix(in oklab, var(--g-warning) 62%, var(--g-fg));
                 }
-                strong { font-weight: 600; }
+                .notice + .notice { margin-top: .5rem; }
+                .notice {
+                    padding: .7rem .9rem;
+                    border: 1px solid color-mix(in srgb, var(--n) 35%, transparent);
+                    border-radius: var(--radius, .5rem);
+                    background: color-mix(in srgb, var(--n) 10%, transparent);
+                    font-size: var(--text-sm, .875rem); line-height: 1.5;
+                }
+                .notice.info { --n: var(--g-primary); --n-fg: var(--g-info-fg); }
+                .notice.warn { --n: var(--g-warning); --n-fg: var(--g-warn-fg); }
+                .title { color: var(--n-fg); font-weight: 600; }
+                details { margin-top: .25rem; }
+                summary { cursor: pointer; color: var(--g-soft); font-size: var(--text-xs, .75rem); }
+                details p { margin: .25rem 0 0; color: var(--g-soft); }
             </style>
-            ${notes.map(([key, exts]) => `
-            <div class="note" role="status">
-                <strong>${this._esc(T(key + '_TITLE'))}</strong>
+            ${notes.map(([key, exts, tone]) => {
+                const more = key === 'EXT_NOTE' ? T('EXT_NOTE_MORE') : '';
+                return `
+            <div class="notice ${tone}" role="status">
+                <strong class="title">${this._esc(T(key + '_TITLE'))}</strong>
                 ${this._esc(T(key + '_TEXT', { exts: exts.join(', ') }))}
-            </div>`).join('')}`;
+                ${more ? `<details><summary>${this._esc(T('EXT_DETAILS'))}</summary><p>${this._esc(more)}</p></details>` : ''}
+            </div>`;
+            }).join('')}`;
     }
 }
 

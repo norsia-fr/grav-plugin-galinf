@@ -95,7 +95,7 @@ class GalinfCommentPreviewField extends HTMLElement {
                 a { display: inline-block; line-height: 0; border-radius: 6px; overflow: hidden;
                     border: 1px solid var(--border, #e5e7eb); }
                 img { display: block; max-width: 320px; max-height: 200px; width: auto; height: auto; }
-                .gcp-note { margin: 0; font-size: 13px; color: var(--muted-foreground, #6b7280); }
+                .gcp-note { margin: 0; font-size: var(--text-sm, .875rem); color: var(--muted-foreground, #6b7280); }
             </style>
             ${body}`;
     }
