@@ -24,7 +24,8 @@ shortcode, or into a template with a Twig function.
 - **Several sort orders**: by date, by the manual page order set in the admin,
   random (with a "Shuffle" button for visitors), commented images.
 - **Animated GIFs** animate in the gallery.
-- **Hide an image with a simple tag**, without deleting it.
+- **Choose an article's images** by listing them in the shortcode, or
+  **hide an image with a simple tag**, without deleting it.
 - **An index that keeps itself up to date** when an article is saved or an
   image is added to it from the admin, and a **Maintenance** tab for the
   rest: reindexing with progress, purge, shrinking of oversized images.

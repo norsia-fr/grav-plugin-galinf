@@ -1,5 +1,5 @@
 # v3.0.0
-## unreleased
+## 12/01/2026
 
 1. [](#new)
     * **Choosing an article's images**: list file names inside the shortcode, `[galinf-article]a.jpg b.jpg[/galinf-article]` (or `[galinf src="article"]…[/galinf]`), and only those images are in the gallery — the article's own, `galinf_article()`, and the infinite gallery — in the list's order. The others are not indexed (no thumbnail). Names are separated by spaces, commas or line breaks, a name with a space goes between double quotes. The list is read at indexing time, like the hiding tags, which still apply. Names that match no image are listed in the Maintenance tab and by `bin/plugin galinf reindex`. No list, or an empty one: every image, as before. README: new "Choosing an article's images" section.
