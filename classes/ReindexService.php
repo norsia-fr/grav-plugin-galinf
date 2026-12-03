@@ -512,8 +512,11 @@ class ReindexService
             'missing_thumbs'  => self::missingThumbs($db),
             'last_runs'       => self::lastRuns($db),
             // [galinf-article] selections naming images their article does
-            // not have: {count, items: [{route, names}]}.
-            'selection_missing' => $db->selectionMissing(),
+            // not have: {count, items: [{route, names}], lang}. lang: the
+            // language the routes are in (the default one, see
+            // DefaultLanguage), for the link to the article's editor; null on
+            // a single-language site.
+            'selection_missing' => $db->selectionMissing() + ['lang' => self::defaultLanguageCode()],
             // Comments left without their page or their image (never purged
             // on their own): {pages, images}.
             'orphan_comments' => Comments::orphanCounts(),
@@ -529,6 +532,15 @@ class ReindexService
                 && $config->get('plugins.galinf.comments_who', 'anonymous') === 'anonymous'
                 ? FormCaptcha::issue() : null,
         ];
+    }
+
+    /** The site's default language, or null on a single-language site. */
+    private static function defaultLanguageCode(): ?string
+    {
+        $language = Grav::instance()['language'];
+        $default = $language->enabled() ? (string) $language->getDefault() : '';
+
+        return $default !== '' ? $default : null;
     }
 
     /**

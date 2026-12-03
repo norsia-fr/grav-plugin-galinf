@@ -459,18 +459,35 @@ class GalinfReindexField extends HTMLElement {
 
     // [galinf-article] lists naming images their article does not have
     // (typo, image renamed or deleted): those names are ignored, say which.
+    // Title on its own line, the explanation in full (it is what to look
+    // for), then one numbered line per name with a link to its article's
+    // editor.
     _selectionHtml() {
         const sel = this._stats?.selection_missing;
         const items = sel?.items || [];
         if (!items.length) return '';
         const more = (sel.count || 0) - items.length;
-        return `<div class="notice warn missing" role="status">
-            <strong class="title">${T('SELECTION_MISSING_TITLE')}</strong> ${T('SELECTION_MISSING_TEXT')}
-            ${this._details(T('SELECTION_MISSING_MORE'))}
-            <ul>${items.map((i) => `<li><span class="name"><span class="path">${this._esc(i.route)}</span> — ${
-                (i.names || []).map((n) => this._esc(n)).join(', ')}</span></li>`).join('')}</ul>
+        const lines = items.flatMap((i) => (i.names || []).map((n) => `<li><span class="name"><strong>${this._esc(n)}</strong> — ${
+            this._editLink(i.route, sel.lang)}</span></li>`));
+        return `<div class="notice warn missing selection" role="status">
+            <strong class="title">${T('SELECTION_MISSING_TITLE')}</strong>
+            <p>${T('SELECTION_MISSING_TEXT')}</p>
+            <p class="more">${T('SELECTION_MISSING_MORE')}</p>
+            <ol>${lines.join('')}</ol>
             ${more > 0 ? `<p class="note">${T('MISSING_MORE', { n: more })}</p>` : ''}
         </div>`;
+    }
+
+    // Link to a page's editor in Admin Next (the address its own page list
+    // uses: <admin>/pages/edit<route>, ?lang= on a multilingual site). A
+    // plain click moves Admin Next's router instead of reloading the admin;
+    // a click with a modifier key still opens a new tab.
+    _editLink(route, lang) {
+        const base = String(window.__GRAV_ADMIN_BASE ?? '').replace(/\/+$/, '');
+        const path = String(route).startsWith('/') ? String(route) : '/' + route;
+        const href = `${base}/pages/edit${path.split('/').map(encodeURIComponent).join('/')}`
+            + (lang ? `?lang=${encodeURIComponent(lang)}` : '');
+        return `<a class="edit" href="${this._esc(href)}" title="${this._esc(T('SELECTION_EDIT'))}">${this._esc(path)}</a>`;
     }
 
     // The explanation a reader needs once: folded under "Details", the
@@ -765,8 +782,16 @@ class GalinfReindexField extends HTMLElement {
                 .prog .btn { margin-top: .55rem; border-color: currentColor; }
                 .prog .btn:hover:not([disabled]) { background: color-mix(in srgb, var(--g-on-primary) 15%, transparent); }
 
+                /* Names not found in a selection: title on its own line,
+                   explanation in full, numbered names with their article. */
+                .notice.selection .title { display: block; }
+                .notice.selection p { margin: .2rem 0 0; }
+                .notice.selection .more { color: var(--g-soft); }
+                .missing ol { margin: .4rem 0 0; padding-inline-start: 1.6rem; }
+                .missing ol li { display: list-item; padding: .15rem 0; }
+                .missing a.edit { color: var(--g-info-fg); text-decoration: underline; text-underline-offset: 2px; }
+
                 /* Images without a thumbnail: a "warn" notice with a list. */
-                .notice.thumbs { margin: .75rem 0 0; }
                 .missing ul { list-style: none; margin: .4rem 0 0; padding: 0; }
                 .missing li { display: flex; align-items: center; gap: .6rem; padding: .25rem 0; }
                 .missing .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -791,6 +816,7 @@ class GalinfReindexField extends HTMLElement {
             ${this._captchaHtml()}
             ${this._routeHtml()}
             ${this._selectionHtml()}
+            ${this._missingHtml()}
             ${this._scopeHtml()}
             <div class="box">
                 ${this._tilesHtml()}
@@ -800,7 +826,6 @@ class GalinfReindexField extends HTMLElement {
                     ${this._actionsHtml()}
                 </div>
             </div>
-            ${this._missingHtml()}
         `;
         this.shadowRoot.querySelectorAll('.act').forEach((btn) => btn.addEventListener('click',
             () => this._run(ACTIONS.find((a) => a.id === btn.dataset.id))));
@@ -815,6 +840,12 @@ class GalinfReindexField extends HTMLElement {
         });
 
         const root = this.shadowRoot;
+        root.querySelectorAll('a.edit').forEach((a) => a.addEventListener('click', (e) => {
+            if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+            if (typeof window.__GRAV_NAVIGATE !== 'function') return;
+            e.preventDefault();
+            window.__GRAV_NAVIGATE(a.getAttribute('href'));
+        }));
         const reducible = () => (this._stats?.missing_thumbs?.items || [])
             .filter((i) => i.can_shrink).map((i) => i.image_path);
         root.querySelectorAll('.pick').forEach((box) => box.addEventListener('change', () => {
