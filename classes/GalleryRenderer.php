@@ -107,6 +107,13 @@ class GalleryRenderer
             $field = (string) ($opts['field'] ?? '');
             $attrs['data-sort']  = Feed::normalizeSort($sort !== '' ? $sort : (string) $cfg('default_sort', 'desc'));
             $attrs['data-field'] = Feed::normalizeField($field !== '' ? $field : (string) $cfg('sort_field', 'date'));
+            // Sort control (if enabled): orders offered to the visitor. The
+            // JS builds the menu itself, in the chosen language — no words of
+            // it in the page HTML, so they stay out of summaries, the meta
+            // description and Grav's Markdown export.
+            if ($cfg('show_sort_control', true)) {
+                $attrs['data-sort-options'] = 'desc,asc,random' . ($cfg('comments_enabled', false) ? ',commented' : '');
+            }
         }
 
         // `not-prose`: neutralizes Tailwind Typography's styles if the host
@@ -120,28 +127,6 @@ class GalleryRenderer
             $html .= ' ' . $k . '="' . strtr(htmlspecialchars((string) $v, ENT_QUOTES), ['{' => '&#123;', '}' => '&#125;']) . '"';
         }
         $html .= '>';
-
-        // Sort control: global mode only, and if enabled in the config.
-        // Written in the language imposed by Grav (otherwise English); the JS
-        // rewrites every element marked data-galinf-t in the chosen language.
-        if ($route === '' && $cfg('show_sort_control', true)) {
-            $dict = $i18n['lang'] !== null ? $i18n['dicts'][$i18n['lang']] : I18n::dict(I18n::FALLBACK);
-            $txt = static fn(string $key): string => '<span data-galinf-t="' . $key . '">'
-                . htmlspecialchars($dict[$key] ?? $key, ENT_QUOTES) . '</span>';
-            $opt = static fn(string $value, string $key): string => '<option value="' . $value . '" data-galinf-t="' . $key . '">'
-                . htmlspecialchars($dict[$key] ?? $key, ENT_QUOTES) . '</option>';
-            $html .= '<div class="galinf-controls"><label class="galinf-sort-label">' . $txt('SORT_LABEL') . ' '
-                . '<select class="galinf-sort">'
-                . $opt('desc', 'SORT_DESC')
-                . $opt('asc', 'SORT_ASC')
-                . $opt('random', 'SORT_RANDOM')
-                . ($cfg('comments_enabled', false) ? $opt('commented', 'SORT_COMMENTED') : '')
-                . '</select></label>'
-                // Shown by the JS while the order is "random": a new shuffle
-                // for this visitor (a new seed), nothing changes on the server.
-                . '<button type="button" class="galinf-shuffle" hidden>' . $txt('SHUFFLE') . '</button>'
-                . '</div>';
-        }
 
         $html .= '<div class="galinf-runway"></div>'
             . '<p class="galinf-status" role="status"></p>'

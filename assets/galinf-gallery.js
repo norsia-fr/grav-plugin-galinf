@@ -164,13 +164,42 @@
     // Not a container written by the plugin (no runway, or a feed that is
     // not on this site): left alone.
     if (!runway || !feed) return;
-    var sortSelect = root.querySelector('.galinf-sort');
-    var shuffleBtn = root.querySelector('.galinf-shuffle');
+    var sortSelect = null, shuffleBtn = null;
 
-    // Elements written by the server (sort menu): in the chosen language.
-    Array.prototype.forEach.call(root.querySelectorAll('[data-galinf-t]'), function (el) {
-      el.textContent = t(el.getAttribute('data-galinf-t'));
+    /* Sort menu (global gallery, if enabled): built here, in the chosen
+       language. The server only lists the orders offered
+       (data-sort-options), so none of its words are in the page HTML —
+       summaries, meta description and Grav's Markdown export stay clean. */
+    var SORT_KEYS = { desc: 'SORT_DESC', asc: 'SORT_ASC', random: 'SORT_RANDOM', commented: 'SORT_COMMENTED' };
+    var offered = (root.dataset.sortOptions || '').split(',').filter(function (v) {
+      return SORT_KEYS.hasOwnProperty(v);
     });
+    if (!article && offered.length) {
+      var controls = document.createElement('div');
+      controls.className = 'galinf-controls';
+      var label = document.createElement('label');
+      label.className = 'galinf-sort-label';
+      label.appendChild(document.createTextNode(t('SORT_LABEL') + ' '));
+      sortSelect = document.createElement('select');
+      sortSelect.className = 'galinf-sort';
+      offered.forEach(function (v) {
+        var o = document.createElement('option');
+        o.value = v;
+        o.textContent = t(SORT_KEYS[v]);
+        sortSelect.appendChild(o);
+      });
+      label.appendChild(sortSelect);
+      controls.appendChild(label);
+      // Shown while the order is "random": a new shuffle for this visitor
+      // (a new seed), nothing changes on the server.
+      shuffleBtn = document.createElement('button');
+      shuffleBtn.type = 'button';
+      shuffleBtn.className = 'galinf-shuffle';
+      shuffleBtn.hidden = true;
+      shuffleBtn.textContent = t('SHUFFLE');
+      controls.appendChild(shuffleBtn);
+      root.insertBefore(controls, runway);
+    }
 
     /* Dark page background? Walk up the ancestors to the first opaque
        background and measure its luminance: the galinf-dark class then
