@@ -37,7 +37,7 @@ shortcode, or into a template with a Twig function.
 
 ## Requirements
 
-- **Grav 2.0** or later.
+- **Grav 2.2.35** or later.
 - **PHP 8.3** or later, with the **sqlite3** and **gd** extensions.
 - The **shortcode-core** plugin (installed automatically as a dependency).
 - The **api** and **admin2** (Admin Next) plugins for everything that happens

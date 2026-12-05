@@ -33,6 +33,14 @@ use RocketTheme\Toolbox\Event\Event;
 class GalinfPlugin extends Plugin
 {
     /**
+     * Oldest Grav the plugin runs on (also in blueprints.yaml, for GPM). On an
+     * older one — a copy installed without GPM — the plugin stays inert
+     * rather than failing on core functions it calls (ImageFile memory
+     * measures, 2.2.35; `cascade_unpublish`, 2.2.29).
+     */
+    public const MIN_GRAV_VERSION = '2.2.35';
+
+    /**
      * Flags for ALL the plugin's JSON responses. JSON_INVALID_UTF8_SUBSTITUTE
      * is vital: without it, a single non-UTF-8 byte (binary EXIF such as
      * MakerNote in a .meta.yaml) makes json_encode return false → silently
@@ -128,8 +136,17 @@ class GalinfPlugin extends Plugin
     private ?IndexDatabase $db = null;
     private ?Indexer $indexer = null;
 
+    public static function checkRequirements(): bool
+    {
+        return \defined('GRAV_VERSION') && version_compare(GRAV_VERSION, self::MIN_GRAV_VERSION, '>=');
+    }
+
     public static function getSubscribedEvents(): array
     {
+        if (!self::checkRequirements()) {
+            return [];
+        }
+
         return [
             'onPluginsInitialized'  => [['autoload', 100000], ['onPluginsInitialized', 0]],
             // Flex directory of comments (one object = one comment), declared
@@ -864,36 +881,9 @@ class GalinfPlugin extends Plugin
     {
         static $key = null;
         if ($key === null) {
-            $secret = method_exists(\Grav\Common\Security::class, 'getNonceKey')
-                ? \Grav\Common\Security::getNonceKey()
-                : (string) $this->config->get('security.salt', '');
-            if ($secret === '') {
-                // Neither one (very old Grav): random plugin-specific secret,
-                // created once and kept outside the web root.
-                $secret = $this->pluginSecret();
-            }
-            $key = hash_hmac('sha256', 'galinf-captcha', $secret);
+            $key = hash_hmac('sha256', 'galinf-captcha', \Grav\Common\Security::getNonceKey());
         }
         return $key;
-    }
-
-    /**
-     * Fallback secret, generated once in user/data/galinf/ (a folder Grav
-     * denies web access to).
-     */
-    private function pluginSecret(): string
-    {
-        $dir  = (string) $this->grav['locator']->findResource('user-data://', true) . '/galinf';
-        $file = $dir . '/secret.key';
-        $value = is_file($file) ? trim((string) file_get_contents($file)) : '';
-        if ($value === '') {
-            $value = bin2hex(random_bytes(32));
-            @mkdir($dir, 0775, true);
-            \Grav\Plugin\Galinf\PrivateFolder::protect($dir);
-            @file_put_contents($file, $value);
-            @chmod($file, 0600);
-        }
-        return $value;
     }
 
     /**
@@ -1300,10 +1290,10 @@ class GalinfPlugin extends Plugin
             $this->pendingDelete[$route] = $route;
         }
 
-        // `cascade_unpublish` (Grav 2.2.29): the state and dates of this
-        // page decide those of every page below it, but the admin only emits
-        // an event for the saved page → its subtree is examined again.
-        if (method_exists($object, 'cascadesUnpublish') && $object->cascadesUnpublish()) {
+        // `cascade_unpublish`: the state and dates of this page decide those
+        // of every page below it, but the admin only emits an event for the
+        // saved page → its subtree is examined again.
+        if ($object->cascadesUnpublish()) {
             $this->pendingSubtreeReindex[$route] = true;
         }
     }
@@ -1603,7 +1593,7 @@ class GalinfPlugin extends Plugin
 
             // `cascade_unpublish` (see onAdminAfterSave), as the default
             // language's file says.
-            if (method_exists($page, 'cascadesUnpublish') && $page->cascadesUnpublish()) {
+            if ($page->cascadesUnpublish()) {
                 $this->pendingSubtreeReindex[$route] = true;
             }
         }

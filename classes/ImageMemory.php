@@ -17,8 +17,6 @@ use Grav\Common\Utils;
  *
  * Every figure comes from the core (ImageFile::memoryLeft, decodeBytes,
  * canvasBytes, jpegScanCount): galinf never keeps its own copy of the rule.
- * With a core older than 2.2.35 these functions do not exist, and neither
- * does the refusal: nothing to do.
  */
 final class ImageMemory
 {
@@ -34,26 +32,15 @@ final class ImageMemory
     /** Bytes the core counts a pixel of the resized copy at (ImageFile::applyOperations). */
     private const RESIZE_BYTES = 12;
 
-    /** Does the core measure memory at all (Grav 2.2.35 or later)? */
-    public static function supported(): bool
-    {
-        return method_exists(ImageFile::class, 'memoryLeft')
-            && method_exists(ImageFile::class, 'decodeBytes')
-            && method_exists(ImageFile::class, 'canvasBytes');
-    }
-
     /**
      * What decoding $file, then resizing it to $resizePixels, takes, and what
      * is left of memory_limit right now.
      *
-     * @return array{need:int, left:int}|null null: nothing measured (older core,
-     *         system libgd or Imagick, no memory_limit, unreadable file)
+     * @return array{need:int, left:int}|null null: nothing measured (system
+     *         libgd or Imagick, no memory_limit, unreadable file)
      */
     public static function measure(string $file, int $resizePixels): ?array
     {
-        if (!self::supported()) {
-            return null;
-        }
         try {
             $left = ImageFile::open($file)->memoryLeft();
             $need = $left === null ? null : ImageFile::decodeBytes($file);
@@ -109,12 +96,9 @@ final class ImageMemory
         }
     }
 
-    /** Does the core refuse this JPEG for having too many scans? (false: not a JPEG, or older core) */
+    /** Does the core refuse this JPEG for having too many scans? (false: not a JPEG) */
     public static function tooManyScans(string $file): bool
     {
-        if (!method_exists(ImageFile::class, 'jpegScanCount') || !\defined(ImageFile::class . '::MAX_JPEG_SCANS')) {
-            return false;
-        }
         $max = (int) ImageFile::MAX_JPEG_SCANS;
 
         return ImageFile::jpegScanCount($file, $max + 1) > $max;
@@ -123,7 +107,7 @@ final class ImageMemory
     /**
      * Most pixels a shrunk copy of a $width × $height image may keep for its
      * decoding to fit in $left bytes, its thumbnail ($thumbWidth wide)
-     * included, with a 10 % margin. 0: none fits, or older core.
+     * included, with a 10 % margin. 0: none fits.
      *
      * The combination (canvas, plus the larger of a PNG/GIF read buffer and
      * a second canvas) is the one of ImageFile::decodeBytes, which only
@@ -131,7 +115,7 @@ final class ImageMemory
      */
     public static function pixelsThatFit(int $width, int $height, bool $pngOrGif, int $left, int $thumbWidth): int
     {
-        if (!self::supported() || $width <= 0 || $height <= 0 || $left <= 0) {
+        if ($width <= 0 || $height <= 0 || $left <= 0) {
             return 0;
         }
         $budget = $left / self::TARGET_MARGIN;

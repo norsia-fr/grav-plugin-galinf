@@ -56,9 +56,7 @@ final class DefaultLanguage
     {
         $grav  = Grav::instance();
         $pages = $grav['pages'];
-        if (method_exists($pages, 'enablePages')) {
-            $pages->enablePages();
-        }
+        $pages->enablePages();
         if (!self::isActive()) {
             self::switchTo((string) $grav['language']->getDefault());
             $rebuild = true;

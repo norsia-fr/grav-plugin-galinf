@@ -276,8 +276,8 @@ class Indexer
     }
 
     /**
-     * Ancestors whose unpublishing also unpublishes the page (none before
-     * Grav 2.2.29, which introduced `cascade_unpublish`).
+     * Ancestors whose unpublishing also unpublishes the page
+     * (`cascade_unpublish`).
      *
      * @return PageInterface[]
      */
@@ -285,7 +285,7 @@ class Indexer
     {
         $found = [];
         for ($p = $page->parent(), $guard = 0; $p !== null && $guard < 50; $p = $p->parent(), $guard++) {
-            if (method_exists($p, 'cascadesUnpublish') && $p->cascadesUnpublish()) {
+            if ($p->cascadesUnpublish()) {
                 $found[] = $p;
             }
         }
@@ -358,7 +358,7 @@ class Indexer
      */
     public static function hasFile(PageInterface $page): bool
     {
-        return !method_exists($page, 'exists') || $page->exists();
+        return $page->exists();
     }
 
     private static function reachable(PageInterface $page): bool
@@ -592,7 +592,7 @@ class Indexer
      */
     public static function selection(PageInterface $page): ?array
     {
-        $raw = method_exists($page, 'rawMarkdown') ? (string) $page->rawMarkdown() : '';
+        $raw = (string) $page->rawMarkdown();
         if ($raw === '' || stripos($raw, '[galinf') === false) {
             return null;
         }
@@ -797,7 +797,7 @@ HT);
         // in 2.0.8 (mtime + size in the key): the regeneration below does
         // get the new image.
         if ($this->thumbMode !== self::THUMBS_FORCE && is_file($thumbAbs)) {
-            $srcAbs  = method_exists($medium, 'path') ? (string) $medium->path() : '';
+            $srcAbs  = (string) $medium->path();
             $srcTime = ($srcAbs !== '' && is_file($srcAbs)) ? (int) filemtime($srcAbs) : 0;
             if ($srcTime === 0 || (int) filemtime($thumbAbs) >= $srcTime) {
                 return self::thumbUrl($thumbRel, $thumbAbs);
@@ -814,7 +814,7 @@ HT);
         // is not raised for it. The resize is still asked for: the core has
         // the last word. (Too many JPEG scans is only looked for after a
         // failure: counting them reads the whole file.)
-        $srcAbs    = method_exists($medium, 'path') ? (string) $medium->path() : '';
+        $srcAbs    = (string) $medium->path();
         $maxPixels = (int) Grav::instance()['config']->get('system.images.max_pixels', 25000000);
         $known = ($maxPixels > 0 && $width > 0 && $height > intdiv($maxPixels, $width)) ? 'pixels' : null;
 

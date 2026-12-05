@@ -173,7 +173,8 @@ class GalleryRenderer
      * holds (see DefaultLanguage). A translation shown under a translated
      * slug would otherwise ask for a route with no image. Worked out by the
      * core from the translation files (Page::translatedRoute), without
-     * switching languages; a core without it keeps the current route.
+     * switching languages. Flex pages (`pages.type: flex`) do not have it: the
+     * current route is kept.
      */
     private static function defaultRoute(PageInterface $page): string
     {
