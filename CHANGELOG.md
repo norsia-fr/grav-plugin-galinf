@@ -7,7 +7,7 @@
 2. [](#improved)
     * **Updating from 3.0.x**: the **Shuffle** button is gone. With the precomputed random order it only moved the starting point, which the bar now does openly. The bar is always at the top of the screen: on a theme with a fixed header, set **"Bar: distance from the top"** (Gallery tab) to the header's height, otherwise the bar slides under it.
     * **Grav 2.2.35 or later** is now required (GPM checks it; a copy installed by hand on an older Grav stays inactive instead of failing). Code kept for older Grav versions removed.
-    * **The bar's words are written by the script**, not in the page: they no longer appear in page summaries, the meta description or Grav's Markdown export (`<route>.md`, read by AI agents), which used to read "Order Descending Ascending Random Commented Shuffle".
+    * **The bar's words are written by the script**, not in the page: they no longer appear in page summaries or in Grav's Markdown export (`<route>.md`, read by AI agents), whose description used to read "Order Descending Ascending Random Commented Shuffle".
     * **Index schema v4**: one more index (number of comments), added by itself on the first request; nothing to rebuild. A 3.0.0 installed again keeps working with it.
 3. [](#bugfix)
     * **The gallery's layout follows its own width**: the last column no longer overflows by about 12 px when the page's scrollbar appears (classic scrollbars, as on Windows and Linux).
