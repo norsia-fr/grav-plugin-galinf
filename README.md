@@ -6,7 +6,7 @@ you can scroll endlessly**, even with tens of thousands of images. It installs
 **without touching the theme**: the gallery goes into a page's content with a
 shortcode, or into a template with a Twig function.
 
-![The gallery: a justified mosaic of every image, with a sort menu](https://raw.githubusercontent.com/norsia-fr/grav-plugin-galinf/main/screenshots/gallery.jpg)
+![The gallery: a justified mosaic of every image, under the bar](https://raw.githubusercontent.com/norsia-fr/grav-plugin-galinf/main/screenshots/gallery.jpg)
 
 ## What the plugin does
 
@@ -182,8 +182,8 @@ option explains itself in place.
   every batch — fine up to a few thousand images, slower beyond (about
   0.1 s per batch for 50,000 images on a Raspberry Pi).
 
-While the order is random, a **Shuffle** button next to the sort menu gives
-the visitor a new order; it changes nothing for the other visitors.
+With the precomputed shuffle, visitors who type the same starting image in
+the bar see the same images; with a shuffle for each visit, they do not.
 
 Without the admin, copy `user/plugins/galinf/galinf.yaml` to
 `user/config/plugins/galinf.yaml` and edit that copy.

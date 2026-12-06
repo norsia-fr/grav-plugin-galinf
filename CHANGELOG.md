@@ -1,3 +1,17 @@
+# v3.1.0
+## 12/06/2026
+
+1. [](#new)
+    * **A bar above the gallery** replaces the sort menu. It stays at the top of the screen, or is reduced to a small tab (the visitor's choice is remembered). It holds: the image the gallery starts at (type another number; Enter on the same number goes back to the top of the gallery); the position of the image being viewed ("Image 1,240 of 5,432", information only); three thumbnail sizes, smaller than the admin's, the admin's and larger (display only, remembered); and the order — default (date, or the manual page order), random, comment date or number of comments — with a button for the direction. The bar takes the page's own background and follows a theme's light/dark switch at once; hiding or showing it never moves the gallery. Gallery tab: "Bar hidden at first", and "Bar: distance from the top" for a theme with a fixed header. The lightbox counter now gives the image's position in the whole gallery.
+    * **New orders**: commented long ago, most commented, least commented (among the images that have comments), as `default_sort` and as the shortcode's `sort` (`commented_asc`, `most_commented`, `least_commented`). The feed accepts `start=N` on its first batch (bounded by the total, sent back with it).
+2. [](#improved)
+    * **Updating from 3.0.x**: the **Shuffle** button is gone. With the precomputed random order it only moved the starting point, which the bar now does openly. The bar is always at the top of the screen: on a theme with a fixed header, set **"Bar: distance from the top"** (Gallery tab) to the header's height, otherwise the bar slides under it.
+    * **Grav 2.2.35 or later** is now required (GPM checks it; a copy installed by hand on an older Grav stays inactive instead of failing). Code kept for older Grav versions removed.
+    * **The bar's words are written by the script**, not in the page: they no longer appear in page summaries, the meta description or Grav's Markdown export (`<route>.md`, read by AI agents), which used to read "Order Descending Ascending Random Commented Shuffle".
+    * **Index schema v4**: one more index (number of comments), added by itself on the first request; nothing to rebuild. A 3.0.0 installed again keeps working with it.
+3. [](#bugfix)
+    * **The gallery's layout follows its own width**: the last column no longer overflows by about 12 px when the page's scrollbar appears (classic scrollbars, as on Windows and Linux).
+
 # v3.0.0
 ## 12/03/2026
 
