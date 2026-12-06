@@ -21,8 +21,12 @@ shortcode, or into a template with a Twig function.
 - **Comments on each image** (optional), with moderation in the admin and
   anti-bot protection: built in, or Cap / Cloudflare Turnstile / Google
   reCAPTCHA through the Form plugin.
-- **Several sort orders**: by date, by the manual page order set in the admin,
-  random (with a "Shuffle" button for visitors), commented images.
+- **A bar above the gallery**, fixed at the top of the screen (or reduced
+  to a small tab): the image the gallery starts at (type another number),
+  the position of the image being viewed ("Image 1,240 of 5,432"), three
+  thumbnail sizes, and the order: default (date, or the manual page order
+  set in the admin), random, comment date or number of comments, with a
+  button for the direction.
 - **Animated GIFs** animate in the gallery.
 - **Choose an article's images** by listing them in the shortcode, or
   **hide an image with a simple tag**, without deleting it.
@@ -115,9 +119,12 @@ Both follow the same logic.
 
 Optional parameters in global mode:
 
-- `sort` = `asc` | `desc` | `random` | `commented` — initial order: ascending,
-  descending, random, or commented images first (if comments are enabled).
-  The old `recent`/`oldest` values are still accepted;
+- `sort` = `asc` | `desc` | `random` | `commented` | `commented_asc` |
+  `most_commented` | `least_commented` — initial order: ascending,
+  descending, random, or only commented images (if comments are enabled):
+  most recently commented first, longest ago first, most comments first,
+  fewest comments first. The old `recent`/`oldest` values are still
+  accepted;
 - `field` = `date` | `folder` — criterion: publication date, or **manual page
   order in the admin** (default: the plugin setting).
 
@@ -161,7 +168,7 @@ option explains itself in place.
 | Tab | What you set there |
 |---|---|
 | **General** | Which pages are indexed: templates, source pages or folders (e.g. `/blog`), image formats. |
-| **Gallery** | Batch size, sort criterion and order, "random" order (precomputed or different for each visit) and its automatic reshuffle, visitor sort menu, row height, spacing, thumbnail width, hiding tags, performance settings. |
+| **Gallery** | Batch size, sort criterion and order, "random" order (precomputed or different for each visit) and its automatic reshuffle, bar above the gallery (shown or hidden at first, distance from the top), row height, spacing, thumbnail width, hiding tags, performance settings. |
 | **Lightbox** | Loop, info panel, thumbnail strip, and whether to show each toolbar button. |
 | **Comments** | Enabling, pre-moderation, who can comment, required nickname, maximum length and counter, anti-bot check, comments per day. |
 | **Maintenance** | Index status, reindexing, thumbnail purge, orphan comments, reshuffle of the random order, oversized images, data deletion before uninstalling. |

@@ -105,14 +105,26 @@ class GalleryRenderer
             // shortcodes' old sort="recent"/"oldest" values remain valid).
             $sort  = (string) ($opts['sort'] ?? '');
             $field = (string) ($opts['field'] ?? '');
-            $attrs['data-sort']  = Feed::normalizeSort($sort !== '' ? $sort : (string) $cfg('default_sort', 'desc'));
+            $comments = (bool) $cfg('comments_enabled', false);
+            $sort = Feed::normalizeSort($sort !== '' ? $sort : (string) $cfg('default_sort', 'desc'));
+            // A commented order without comments: nothing to show.
+            if (!$comments && isset(Feed::COMMENTED[$sort])) {
+                $sort = 'desc';
+            }
+            $attrs['data-sort']  = $sort;
             $attrs['data-field'] = Feed::normalizeField($field !== '' ? $field : (string) $cfg('sort_field', 'date'));
-            // Sort control (if enabled): orders offered to the visitor. The
-            // JS builds the menu itself, in the chosen language — no words of
-            // it in the page HTML, so they stay out of summaries, the meta
-            // description and Grav's Markdown export.
+            // Bar (if enabled): orders offered to the visitor, distance
+            // from the top of the screen (it is always fixed), hidden at
+            // first or not. The JS builds the bar itself, in the chosen
+            // language — no words of it in the page HTML, so they stay out
+            // of summaries, the meta description and Grav's Markdown export.
             if ($cfg('show_sort_control', true)) {
-                $attrs['data-sort-options'] = 'desc,asc,random' . ($cfg('comments_enabled', false) ? ',commented' : '');
+                $attrs['data-sort-options'] = 'desc,asc,random'
+                    . ($comments ? ',' . implode(',', array_keys(Feed::COMMENTED)) : '');
+                $attrs['data-bar-top'] = Settings::int('toolbar_sticky_offset');
+                if ($cfg('toolbar_collapsed', false)) {
+                    $attrs['data-bar-closed'] = '1';
+                }
             }
         }
 

@@ -1099,9 +1099,14 @@ class GalinfPlugin extends Plugin
         $routeParam = $uri->query('route');
         $route = (is_string($routeParam) && $routeParam !== '') ? $routeParam : null;
 
+        // start: position of the first image (global gallery, first batch;
+        // bounded by the total in Feed).
+        $startParam = $uri->query('start');
+        $start = (is_string($startParam) && ctype_digit($startParam) && \strlen($startParam) <= 9) ? max(1, (int) $startParam) : 1;
+
         $randomMode = (string) $config->get('plugins.galinf.random_mode', 'shared');
         $feed = new Feed($this->getDb(), (string) $this->grav['base_url'], $max, $randomMode);
-        $payload = $feed->build($sort, $cursor, $limit, $seed, $route, $field);
+        $payload = $feed->build($sort, $cursor, $limit, $seed, $route, $field, $start);
 
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: public, max-age=0');

@@ -37,9 +37,12 @@ class Feed
      * @param string|null $route  if provided: images of THAT article (article page)
      * @param string      $field  criterion: date (publication) | folder (manual
      *                            page order in the admin)
+     * @param int         $start  global gallery, first batch: position of
+     *                            the first image (1 = the beginning), bounded
+     *                            by the total
      * @return array{items: array[], next_cursor: ?string, sort: string}
      */
-    public function build(string $sort, ?string $cursor, int $limit, ?int $seed = null, ?string $route = null, string $field = 'date'): array
+    public function build(string $sort, ?string $cursor, int $limit, ?int $seed = null, ?string $route = null, string $field = 'date', int $start = 1): array
     {
         $limit = max(1, min($limit, $this->maxLimit));
 
@@ -48,11 +51,23 @@ class Feed
         }
 
         $sort = self::normalizeSort($sort);
-        if ($sort === 'random') {
-            return $this->buildRandom($cursor, $limit, $seed);
+
+        // First batch: total (counter) and actual starting position. Counting
+        // reads every row of the index (~18 ms for 50,000 images on a
+        // Raspberry Pi): first batch only, the browser keeps the figure.
+        $offset = 0;
+        $first  = [];
+        if ($cursor === null || $cursor === '') {
+            $total  = isset(self::COMMENTED[$sort]) ? $this->db->countCommented() : $this->db->countImages();
+            $offset = max(0, min($start, $total) - 1);
+            $first  = ['total' => $total, 'start' => $offset + 1];
         }
-        if ($sort === 'commented') {
-            return $this->buildCommented($cursor, $limit);
+
+        if ($sort === 'random') {
+            return $this->buildRandom($cursor, $limit, $seed, $offset) + $first;
+        }
+        if (isset(self::COMMENTED[$sort])) {
+            return $this->buildCommented($sort, $cursor, $limit, $offset) + $first;
         }
 
         $desc  = $sort === 'desc';
@@ -60,10 +75,10 @@ class Feed
 
         if ($field === 'folder') {
             [$curKey, $curId] = $this->decodeCursorText($cursor);
-            $rows = $this->db->fetchFeedByFolder($desc, $curKey, $curId, $limit);
+            $rows = $this->db->fetchFeedByFolder($desc, $curKey, $curId, $limit, $offset);
         } else {
             [$curPub, $curId] = $this->decodeCursor($cursor);
-            $rows = $this->db->fetchFeed($desc ? 'recent' : 'oldest', $curPub, $curId, $limit);
+            $rows = $this->db->fetchFeed($desc ? 'recent' : 'oldest', $curPub, $curId, $limit, $offset);
         }
 
         // limit+1 was requested: the extra row signals that a next batch exists.
@@ -87,35 +102,48 @@ class Feed
             'next_cursor' => $nextCursor,
             'sort'        => $sort,
             'field'       => $field,
-        ] + $this->total($cursor, fn() => $this->db->countImages());
+        ] + $first;
     }
 
+    /** Commented orders → IndexDatabase::fetchFeedCommented order. */
+    public const COMMENTED = [
+        'commented'       => 'recent',   // last comment, most recent first
+        'commented_asc'   => 'oldest',   // last comment, oldest first
+        'most_commented'  => 'most',
+        'least_commented' => 'least',
+    ];
+
     /**
-     * Canonical direction: asc | desc | random.
+     * Canonical order: asc | desc | random | commented | commented_asc |
+     * most_commented | least_commented.
      * The old recent/oldest values (shortcodes, existing configs) are still
      * accepted as aliases.
      */
     public static function normalizeSort(string $sort): string
     {
-        return match (strtolower(trim($sort))) {
+        $sort = strtolower(trim($sort));
+        if (isset(self::COMMENTED[$sort])) {
+            return $sort;
+        }
+        return match ($sort) {
             'asc', 'oldest'  => 'asc',
             'random'         => 'random',
-            'commented'      => 'commented',   // commented images, most recent first
             default          => 'desc',        // 'desc', 'recent', unknown value
         };
     }
 
     /**
-     * "Commented" sort: images with ≥ 1 approved comment, most recently
-     * commented first. Cursor (last_comment_at, id) — int:int format.
+     * Commented orders: images with ≥ 1 approved comment, by date of the
+     * last comment or by number of comments, in either direction. Cursor
+     * (key, id) — int:int format.
      *
      * @return array{items: array[], next_cursor: ?string, sort: string}
      */
-    private function buildCommented(?string $cursor, int $limit): array
+    private function buildCommented(string $sort, ?string $cursor, int $limit, int $offset): array
     {
-        [$curLast, $curId] = $this->decodeCursor($cursor);
+        [$curKey, $curId] = $this->decodeCursor($cursor);
 
-        $rows = $this->db->fetchFeedCommented($curLast, $curId, $limit);
+        $rows = $this->db->fetchFeedCommented(self::COMMENTED[$sort], $curKey, $curId, $limit, $offset);
 
         $hasMore = \count($rows) > $limit;
         if ($hasMore) {
@@ -127,14 +155,14 @@ class Feed
         $nextCursor = null;
         if ($hasMore && $rows !== []) {
             $last = $rows[\count($rows) - 1];
-            $nextCursor = $this->encodeCursor((int) $last['last_comment_at'], (int) $last['id']);
+            $nextCursor = $this->encodeCursor((int) $last['k'], (int) $last['id']);
         }
 
         return [
             'items'       => $items,
             'next_cursor' => $nextCursor,
-            'sort'        => 'commented',
-        ] + $this->total($cursor, fn() => $this->db->countCommented());
+            'sort'        => $sort,
+        ];
     }
 
     /**
@@ -152,19 +180,19 @@ class Feed
      *
      * @return array{items: array[], next_cursor: ?string, sort: string, seed: int}
      */
-    private function buildRandom(?string $cursor, int $limit, ?int $seed): array
+    private function buildRandom(?string $cursor, int $limit, ?int $seed, int $offset): array
     {
         if ($seed === null || $seed <= 0) {
             $seed = random_int(1, 2147483646);
         }
         if ($this->randomMode === 'shared') {
-            return $this->buildShuffled($cursor, $limit, $seed);
+            return $this->buildShuffled($cursor, $limit, $seed, $offset);
         }
 
         // For random, the cursor encodes (hash, id) — same int:int format.
         [$curHash, $curId] = $this->decodeCursor($cursor);
 
-        $rows = $this->db->fetchFeedRandom($seed, $curHash, $curId, $limit);
+        $rows = $this->db->fetchFeedRandom($seed, $curHash, $curId, $limit, $offset);
 
         $hasMore = \count($rows) > $limit;
         if ($hasMore) {
@@ -184,7 +212,7 @@ class Feed
             'next_cursor' => $nextCursor,
             'sort'        => 'random',
             'seed'        => $seed,
-        ] + $this->total($cursor, fn() => $this->db->countImages());
+        ];
     }
 
     /**
@@ -194,7 +222,7 @@ class Feed
      *
      * @return array{items: array[], next_cursor: ?string, sort: string, seed: int}
      */
-    private function buildShuffled(?string $cursor, int $limit, int $seed): array
+    private function buildShuffled(?string $cursor, int $limit, int $seed, int $offset): array
     {
         [$curKey, $curId, $curLap] = [null, null, 0];
         $decoded = $cursor !== null && $cursor !== '' ? base64_decode(strtr($cursor, '-_', '+/'), true) : false;
@@ -202,7 +230,7 @@ class Feed
             [$curKey, $curId, $curLap] = [(int) $m[1], (int) $m[2], (int) $m[3]];
         }
 
-        $rows = $this->db->fetchFeedShuffled($seed % 2147483647, $curKey, $curId, $curLap, $limit);
+        $rows = $this->db->fetchFeedShuffled($seed % 2147483647, $curKey, $curId, $curLap, $limit, $offset);
 
         $hasMore = \count($rows) > $limit;
         if ($hasMore) {
@@ -220,7 +248,7 @@ class Feed
             'next_cursor' => $nextCursor,
             'sort'        => 'random',
             'seed'        => $seed,
-        ] + $this->total($cursor, fn() => $this->db->countImages());
+        ];
     }
 
     /**

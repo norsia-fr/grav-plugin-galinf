@@ -44,11 +44,19 @@ max_batch_size: 200
 #   folder → manual page order in the admin (folder prefixes 01., 02.…).
 #            A drag and drop in the admin updates the index automatically.
 sort_field: 'date'
-# Initial order: asc | desc | random (visitors can change it if the control
-# is shown). Old recent/oldest values accepted as aliases.
+# Initial order: asc | desc | random | commented | commented_asc |
+# most_commented | least_commented (visitors can change it if the bar is
+# shown; the commented orders need comments enabled, otherwise desc). Old
+# recent/oldest values accepted as aliases.
 default_sort: 'desc'
-# Show the visitor "sort by" control (on/off).
+# Show the bar above the global gallery (on/off), always fixed at the top
+# of the screen: starting image, position of the image at the top of the
+# screen, thumbnail size, order menu. Hidden at first (a small tab the
+# visitor can open) if toolbar_collapsed. toolbar_sticky_offset: its
+# distance from the top in px (height of the theme's own fixed header, if any).
 show_sort_control: true
+toolbar_collapsed: false
+toolbar_sticky_offset: 0
 # "Random" order:
 #   shared → one precomputed shuffle for everyone, each visit starting at its
 #            own point: instant whatever the size of the gallery;

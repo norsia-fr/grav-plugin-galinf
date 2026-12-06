@@ -105,13 +105,15 @@ class IndexDatabase
      *     it: it is only stamped 1.
      * 2 = 3.0.0: why an image has no thumbnail (thumb_issue, thumb_need,
      *     thumb_left, see Indexer::buildThumb).
+     * 3 = 3.0.0: names of an article's selection that match no image.
+     * 4 = 3.1: index for the "most / least commented" orders.
      *
      * To change the schema: raise this number and add a step
      * `if ($version < N) { ... }` at the end of upgradeSchema(). A new
      * database goes through every step too, so it ends up with exactly the
      * same structure as an upgraded one.
      */
-    private const SCHEMA_VERSION = 3;
+    private const SCHEMA_VERSION = 4;
 
     /**
      * Brings the schema up to date. Called on every connection: once the
@@ -174,6 +176,11 @@ class IndexDatabase
                     names         TEXT NOT NULL
                 )
             SQL);
+        }
+        if ($version < 4) {
+            // "Most / least commented" orders (3.1): keyset on
+            // (comments_count, id), like the other orders.
+            $db->exec('CREATE INDEX IF NOT EXISTS idx_comments_count ON images(comments_count, id)');
         }
     }
 
@@ -439,7 +446,7 @@ class IndexDatabase
      * @param int      $limit  requested batch size
      * @return array[] Raw rows (one more if a next batch exists)
      */
-    public function fetchFeed(string $sort, ?int $curPub, ?int $curId, int $limit): array
+    public function fetchFeed(string $sort, ?int $curPub, ?int $curId, int $limit, int $offset = 0): array
     {
         $db = $this->connect();
 
@@ -458,7 +465,7 @@ class IndexDatabase
                 FROM images
                 {$where}
                 ORDER BY published_at {$order}, id {$order}
-                LIMIT :lim";
+                LIMIT :lim OFFSET :off";
 
         $stmt = $db->prepare($sql);
         if ($curPub !== null && $curId !== null) {
@@ -466,6 +473,7 @@ class IndexDatabase
             $stmt->bindValue(':ci', $curId, SQLITE3_INTEGER);
         }
         $stmt->bindValue(':lim', $limit + 1, SQLITE3_INTEGER);
+        $stmt->bindValue(':off', $offset, SQLITE3_INTEGER);
 
         $res  = $stmt->execute();
         $rows = [];
@@ -491,7 +499,7 @@ class IndexDatabase
      * @param int         $limit  requested batch size
      * @return array[] Raw rows (one more if a next batch exists)
      */
-    public function fetchFeedByFolder(bool $desc, ?string $curKey, ?int $curId, int $limit): array
+    public function fetchFeedByFolder(bool $desc, ?string $curKey, ?int $curId, int $limit, int $offset = 0): array
     {
         $db = $this->connect();
 
@@ -508,7 +516,7 @@ class IndexDatabase
                 FROM images
                 {$where}
                 ORDER BY folder_sort {$order}, id {$order}
-                LIMIT :lim";
+                LIMIT :lim OFFSET :off";
 
         $stmt = $db->prepare($sql);
         if ($curKey !== null && $curId !== null) {
@@ -516,6 +524,7 @@ class IndexDatabase
             $stmt->bindValue(':ci', $curId, SQLITE3_INTEGER);
         }
         $stmt->bindValue(':lim', $limit + 1, SQLITE3_INTEGER);
+        $stmt->bindValue(':off', $offset, SQLITE3_INTEGER);
 
         $res  = $stmt->execute();
         $rows = [];
@@ -539,7 +548,7 @@ class IndexDatabase
      * @param int      $limit   requested batch size
      * @return array[] Rows (with column `h` = hash); one more if a next batch exists.
      */
-    public function fetchFeedRandom(int $seed, ?int $curHash, ?int $curId, int $limit): array
+    public function fetchFeedRandom(int $seed, ?int $curHash, ?int $curId, int $limit, int $offset = 0): array
     {
         $db = $this->connect();
 
@@ -557,7 +566,7 @@ class IndexDatabase
                 )
                 {$where}
                 ORDER BY h ASC, id ASC
-                LIMIT :lim";
+                LIMIT :lim OFFSET :off";
 
         $stmt = $db->prepare($sql);
         $stmt->bindValue(':seed', $seed, SQLITE3_INTEGER);
@@ -566,6 +575,7 @@ class IndexDatabase
             $stmt->bindValue(':ci', $curId, SQLITE3_INTEGER);
         }
         $stmt->bindValue(':lim', $limit + 1, SQLITE3_INTEGER);
+        $stmt->bindValue(':off', $offset, SQLITE3_INTEGER);
 
         $res  = $stmt->execute();
         $rows = [];
@@ -588,10 +598,25 @@ class IndexDatabase
      *
      * @return array[] Rows (with `rnd` and `lap`); one more if a next batch exists.
      */
-    public function fetchFeedShuffled(int $start, ?int $curKey, ?int $curId, int $curLap, int $limit): array
+    public function fetchFeedShuffled(int $start, ?int $curKey, ?int $curId, int $curLap, int $limit, int $offset = 0): array
     {
         $db   = $this->connect();
         $rows = [];
+
+        // Starting further in (first batch only): skip within lap 0, or
+        // past it into lap 1.
+        $skip = [0, 0];
+        if ($offset > 0) {
+            $stmt = $db->prepare('SELECT COUNT(*) FROM images WHERE hide_global = 0 AND ' . $this->live() . ' AND rnd >= :start');
+            $stmt->bindValue(':start', $start, SQLITE3_INTEGER);
+            $inLap0 = (int) $stmt->execute()->fetchArray(SQLITE3_NUM)[0];
+            if ($offset < $inLap0) {
+                $skip[0] = $offset;
+            } else {
+                $curLap  = 1;
+                $skip[1] = $offset - $inLap0;
+            }
+        }
 
         foreach ([0, 1] as $lap) {
             if ($lap < $curLap) {
@@ -607,13 +632,14 @@ class IndexDatabase
                                          article_route, article_title, published_at, comments_count, rnd
                                   FROM images {$where}
                                   ORDER BY rnd ASC, id ASC
-                                  LIMIT :lim");
+                                  LIMIT :lim OFFSET :off");
             $stmt->bindValue(':start', $start, SQLITE3_INTEGER);
             if ($after) {
                 $stmt->bindValue(':ck', $curKey, SQLITE3_INTEGER);
                 $stmt->bindValue(':ci', $curId, SQLITE3_INTEGER);
             }
             $stmt->bindValue(':lim', $limit + 1 - \count($rows), SQLITE3_INTEGER);
+            $stmt->bindValue(':off', $skip[$lap], SQLITE3_INTEGER);
             $res = $stmt->execute();
             while ($row = $res->fetchArray(SQLITE3_ASSOC)) {
                 $row['lap'] = $lap;
@@ -712,33 +738,44 @@ class IndexDatabase
     }
 
     /**
-     * Batch for the "Commented" sort: images with ≥ 1 approved comment, most
-     * recently commented first. Keyset cursor (last_comment_at, id).
+     * Commented orders: images with ≥ 1 approved comment.
+     *   recent → last comment most recent first   (last_comment_at DESC)
+     *   oldest → last comment oldest first        (last_comment_at ASC)
+     *   most   → most comments first              (comments_count DESC)
+     *   least  → fewest comments first            (comments_count ASC)
+     * Keyset cursor (key, id), key = last_comment_at or comments_count.
      *
-     * @return array[] Rows; one more if a next batch exists.
+     * @return array[] Rows (with `k` = the key); one more if a next batch exists.
      */
-    public function fetchFeedCommented(?int $curLast, ?int $curId, int $limit): array
+    public function fetchFeedCommented(string $order, ?int $curKey, ?int $curId, int $limit, int $offset = 0): array
     {
         $db = $this->connect();
 
+        $col  = \in_array($order, ['most', 'least'], true) ? 'comments_count' : 'last_comment_at';
+        $desc = \in_array($order, ['recent', 'most'], true);
+        $dir  = $desc ? 'DESC' : 'ASC';
+        $cmp  = $desc ? '<' : '>';
+
         $where = 'WHERE comments_count > 0 AND hide_global = 0 AND ' . $this->live();
-        if ($curLast !== null && $curId !== null) {
-            $where .= ' AND ((last_comment_at < :cl) OR (last_comment_at = :cl AND id < :ci))';
+        if ($curKey !== null && $curId !== null) {
+            $where .= " AND (({$col} {$cmp} :ck) OR ({$col} = :ck AND id {$cmp} :ci))";
         }
 
         $sql = "SELECT id, image_path, thumb_path, animated, width, height,
-                       article_route, article_title, published_at, last_comment_at, comments_count
+                       article_route, article_title, published_at, last_comment_at, comments_count,
+                       {$col} AS k
                 FROM images
                 {$where}
-                ORDER BY last_comment_at DESC, id DESC
-                LIMIT :lim";
+                ORDER BY {$col} {$dir}, id {$dir}
+                LIMIT :lim OFFSET :off";
 
         $stmt = $db->prepare($sql);
-        if ($curLast !== null && $curId !== null) {
-            $stmt->bindValue(':cl', $curLast, SQLITE3_INTEGER);
+        if ($curKey !== null && $curId !== null) {
+            $stmt->bindValue(':ck', $curKey, SQLITE3_INTEGER);
             $stmt->bindValue(':ci', $curId, SQLITE3_INTEGER);
         }
         $stmt->bindValue(':lim', $limit + 1, SQLITE3_INTEGER);
+        $stmt->bindValue(':off', $offset, SQLITE3_INTEGER);
 
         $res  = $stmt->execute();
         $rows = [];

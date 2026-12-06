@@ -122,6 +122,10 @@ form:
                 desc: PLUGIN_GALINF.SORT_DESC
                 asc: PLUGIN_GALINF.SORT_ASC
                 random: PLUGIN_GALINF.SORT_RANDOM
+                commented: PLUGIN_GALINF.SORT_COMMENTED
+                commented_asc: PLUGIN_GALINF.SORT_COMMENTED_ASC
+                most_commented: PLUGIN_GALINF.SORT_MOST_COMMENTED
+                least_commented: PLUGIN_GALINF.SORT_LEAST_COMMENTED
 
             random_mode:
               type: select
@@ -152,6 +156,28 @@ form:
                 0: PLUGIN_ADMIN.DISABLED
               validate:
                 type: bool
+
+            toolbar_collapsed:
+              type: toggle
+              label: PLUGIN_GALINF.TOOLBAR_COLLAPSED
+              help: PLUGIN_GALINF.TOOLBAR_COLLAPSED_HELP
+              default: 0
+              options:
+                1: PLUGIN_ADMIN.ENABLED
+                0: PLUGIN_ADMIN.DISABLED
+              validate:
+                type: bool
+
+            toolbar_sticky_offset:
+              type: number
+              label: PLUGIN_GALINF.TOOLBAR_STICKY_OFFSET
+              help: PLUGIN_GALINF.TOOLBAR_STICKY_OFFSET_HELP
+              default: 0
+              append: px
+              validate:
+                type: int
+                min: 0
+                max: 400
 
             target_row_height:
               type: number

@@ -25,6 +25,7 @@ final class Settings
         'gap'                => [6, 0, 40],
         'preload_margin'     => [500, 100, 2000],
         'metadata_lookahead' => [800, 0, 100000],
+        'toolbar_sticky_offset' => [0, 0, 400],
     ];
 
     public static function int(string $key): int
