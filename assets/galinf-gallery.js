@@ -321,37 +321,73 @@
 
       root.insertBefore(toolbar, runway);
     }
-    /* Dark page background? Walk up the ancestors to the first opaque
-       background and measure its luminance: the galinf-dark class then
-       adapts the rendering of the sort <select> (color-scheme). Texts simply
-       inherit the theme's color. The color is converted to RGB through a
-       1 px canvas: getComputedStyle can return any format (rgb, oklch from
-       daisyUI/Tailwind, color()…), the canvas resolves them all. */
-    (function () {
+    /* Page background, for the bar (opaque, so the images scrolling under
+       it do not show through) and the galinf-dark class (dark rendering of
+       the open sort <select>, color-scheme). Texts simply inherit the
+       theme's color — and that color is the reliable clue: a theme always
+       makes its text readable on its background, so light text means a
+       dark background and the other way round.
+       The background is looked for up the ancestors (first opaque color),
+       but kept only if it agrees with the text: a light page can be
+       painted by an image or a gradient (background-image, no color), or
+       by an element that is not an ancestor, while a dark color sits
+       further up (html…). Otherwise: white under dark text, near black
+       under light text.
+       Colors converted to RGB through a 1 px canvas: getComputedStyle can
+       return any format (rgb, oklch from daisyUI/Tailwind, color()…), the
+       canvas resolves them all. */
+    var paintBar = (function () {
       var cv = document.createElement('canvas');
       cv.width = cv.height = 1;
       var ctx = cv.getContext('2d', { willReadFrequently: true });
-      if (!ctx) return;
-      var el = root, d;
-      while (el && el.nodeType === 1) {
+      if (!ctx) return function () {};
+      function rgba(c) {
         ctx.clearRect(0, 0, 1, 1);
         ctx.fillStyle = '#fff';   // resets the parser (safe color)
-        ctx.fillStyle = getComputedStyle(el).backgroundColor;
+        ctx.fillStyle = c;
         ctx.fillRect(0, 0, 1, 1);
-        d = ctx.getImageData(0, 0, 1, 1).data;
-        if (d[3] > 127) {         // first really opaque background
-          if ((0.2126 * d[0] + 0.7152 * d[1] + 0.0722 * d[2]) / 255 < 0.5) {
-            root.classList.add('galinf-dark');
-          }
-          // Bar: the page's own background, so the images scrolling under
-          // it do not show through.
-          if (toolbar) toolbar.style.backgroundColor = 'rgb(' + d[0] + ',' + d[1] + ',' + d[2] + ')';
-          return;
-        }
-        el = el.parentElement;
+        return ctx.getImageData(0, 0, 1, 1).data;
       }
-      // No background set anywhere → browser default (white): nothing to do.
+      function dark(d) { return (0.2126 * d[0] + 0.7152 * d[1] + 0.0722 * d[2]) / 255 < 0.5; }
+      return function () {
+        var darkPage = !dark(rgba(getComputedStyle(root).color));
+        var bg = null, el = root, cs, d;
+        while (el && el.nodeType === 1) {
+          cs = getComputedStyle(el);
+          d = rgba(cs.backgroundColor);
+          if (d[3] > 127) { bg = d; break; }           // first really opaque color
+          if (cs.backgroundImage && cs.backgroundImage !== 'none') break;   // image, gradient: unknown
+          el = el.parentElement;
+        }
+        root.classList.toggle('galinf-dark', darkPage);
+        if (!toolbar) return;
+        // A custom property: the CSS gives it to the whole bar, or only
+        // to the tab when the bar is hidden.
+        toolbar.style.setProperty('--galinf-bar-bg', (bg && dark(bg) === darkPage)
+          ? 'rgb(' + bg[0] + ',' + bg[1] + ',' + bg[2] + ')'
+          : (darkPage ? '#111' : '#fff'));
+      };
     })();
+    paintBar();
+    /* Light/dark switch of the theme (a button setting a class or a
+       data-* attribute on <html> or <body>, whatever its name) or of the
+       system: painted again at once, then once the theme's own color
+       transitions are over. */
+    var paintT = null;
+    function repaint() {
+      paintBar();
+      clearTimeout(paintT);
+      paintT = setTimeout(paintBar, 400);
+    }
+    if (window.MutationObserver) {
+      var mo = new MutationObserver(repaint);
+      mo.observe(document.documentElement, { attributes: true });
+      if (document.body) mo.observe(document.body, { attributes: true });
+    }
+    if (window.matchMedia) {
+      var mq = window.matchMedia('(prefers-color-scheme: dark)');
+      if (mq.addEventListener) mq.addEventListener('change', repaint);
+    }
 
     var items = [];
     var rendered = new Map();
@@ -795,15 +831,12 @@
       sizeBtn.setAttribute('aria-label', label);
     }
 
-    /* Bar shown / hidden (small tab). Changing its height while it is
-       stuck at the top would move the images under it: compensated. */
+    /* Bar shown / hidden (small tab). The bar keeps its height (its
+       hidden parts keep their room): the gallery under it never moves. */
     function setCollapsed(c, remember) {
-      var before = toolbar.offsetHeight;
-      var stuck = root.getBoundingClientRect().top < barTop;
       collapsed = c;
       if (remember) store('galinf-bar', c ? 'closed' : 'open');
       syncBar();
-      if (stuck) window.scrollBy(0, toolbar.offsetHeight - before);
       posKey = '';
       renderPosition();
     }

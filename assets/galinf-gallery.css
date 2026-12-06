@@ -5,8 +5,9 @@
    from the top set in the admin, written by the JS): starting image on the
    left, position in the middle, size and order on the right. Colors
    INHERITED from the host theme (its text contrasts with its background by
-   definition); background = the page's, measured by the JS (Canvas until
-   then), so the images scrolling under it do not show through. */
+   definition); background = the page's, worked out by the JS
+   (--galinf-bar-bg, followed live when the theme switches light/dark),
+   so the images scrolling under it do not show through. */
 .galinf-toolbar {
     position: sticky;
     z-index: 3;
@@ -17,7 +18,7 @@
     margin: 0 0 .5rem;
     padding: .5rem 0;
     font-size: .9rem;
-    background: Canvas;
+    background: var(--galinf-bar-bg, Canvas);
 }
 .galinf-tb-left,
 .galinf-tb-right {
@@ -138,18 +139,27 @@
 .galinf-size:hover,
 .galinf-dir:hover:not(:disabled) { background: rgba(127, 127, 127, .15); }
 .galinf-dir:disabled { opacity: .35; cursor: default; }
-/* Bar hidden: a small tab, top left — the button and "55 / 179". */
+/* Bar hidden: a small tab, top left — the button and "55 / 179". The
+   bar keeps its height (hidden parts keep their room, invisible): the
+   gallery under it does not move. Only the tab is painted; elsewhere the
+   bar lets the images show and clicks go through to them. */
 .galinf-toolbar.galinf-collapsed {
-    display: flex;
-    align-items: center;
-    gap: .5rem;
-    width: max-content;
-    padding: .35rem .6rem .35rem 0;
-    border-radius: 0 0 4px 0;
+    background: transparent;
+    pointer-events: none;
 }
-.galinf-collapsed .galinf-start,
+.galinf-collapsed .galinf-tb-left {
+    pointer-events: auto;
+    padding-right: .6rem;
+    background: var(--galinf-bar-bg, Canvas);
+    border-radius: 0 4px 4px 0;
+    /* The bar's own vertical padding, painted around the tab without
+       changing its size. */
+    box-shadow: 0 0 0 .5rem var(--galinf-bar-bg, Canvas);
+    clip-path: inset(-.5rem -.5rem -.5rem 0 round 0 4px 4px 0);
+}
+.galinf-collapsed .galinf-start { display: none; }
 .galinf-collapsed .galinf-tb-centre,
-.galinf-collapsed .galinf-tb-right { display: none; }
+.galinf-collapsed .galinf-tb-right { visibility: hidden; }
 .galinf-collapsed .galinf-mini { display: inline; }
 /* Dark page background (class set by the JS after measuring the luminance
    of the actual background): the native OPEN dropdown switches to dark
