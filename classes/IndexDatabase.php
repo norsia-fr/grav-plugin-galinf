@@ -56,6 +56,22 @@ class IndexDatabase
         return $this->path;
     }
 
+    /** Said in grav.log when PHP has no SQLite3 (see available()). */
+    public const MISSING_EXTENSION = 'Galinf: the "sqlite3" PHP extension is required but not enabled. '
+        . 'Enable it for the CLI AND the web (e.g. Debian/Ubuntu: "apt install phpX.Y-sqlite3" '
+        . 'then restart php-fpm; shared hosting: tick "sqlite3" in the PHP version selector).';
+
+    /**
+     * Can this PHP open the index at all? False when the sqlite3 extension
+     * is missing — e.g. removed by a system update. Costs nothing: the
+     * public endpoints ask before anything else, so they answer 503 instead
+     * of failing on every request.
+     */
+    public static function available(): bool
+    {
+        return class_exists('SQLite3', false);
+    }
+
     /**
      * Opens (and creates if needed) the database, then ensures the schema.
      */
@@ -65,12 +81,8 @@ class IndexDatabase
             return $this->db;
         }
 
-        if (!class_exists('SQLite3')) {
-            throw new RuntimeException(
-                "Galinf: the \"sqlite3\" PHP extension is required but not enabled. "
-                . "Enable it for the CLI AND the web (e.g. Debian/Ubuntu: \"apt install phpX.Y-sqlite3\" "
-                . "then restart php-fpm; shared hosting: tick \"sqlite3\" in the PHP version selector)."
-            );
+        if (!self::available()) {
+            throw new RuntimeException(self::MISSING_EXTENSION);
         }
 
         $dir = \dirname($this->path);

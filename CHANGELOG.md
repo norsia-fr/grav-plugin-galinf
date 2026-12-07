@@ -1,3 +1,13 @@
+# v3.1.1
+## 12/07/2026
+
+1. [](#improved)
+    * **PHP without its sqlite3 extension** (removed by a system update, say): the gallery now says "temporarily unavailable" and asks again every 5 minutes, instead of a server error on every request of every open gallery. The feed, metadata and comment endpoints answer 503 with `Retry-After: 300`; grav.log gets one line an hour instead of one per request; the Maintenance tab says what to install, and its actions are disabled until then.
+2. [](#bugfix)
+    * **Nothing about comments when visitors cannot open them** (comments off, info panel off, or its button hidden with the panel closed by default): no count on the thumbnails, no comment orders in the bar, and a comment order chosen in the settings or a shortcode falls back to the default order. The metadata endpoint no longer sends comments then, and posting one is refused.
+    * **Lightbox: a short thumbnail strip is centered** instead of starting on the left.
+    * **The last thumbnail of a row no longer sticks out one pixel past the bar** above the gallery (rounding, worse with browser zoom).
+
 # v3.1.0
 ## 12/06/2026
 

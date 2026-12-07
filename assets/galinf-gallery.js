@@ -279,6 +279,7 @@
       startInput.inputMode = 'numeric';
       startInput.autocomplete = 'off';
       startInput.value = i18n.num(1);
+      startInput.style.width = '4ch';   // until the total is known (setTotal)
       startInput.setAttribute('aria-label', t('START_FIELD'));
       split('START', { pos: '\u0001' }, ['\u0001']).forEach(function (p) {
         startBox.appendChild(p === '\u0001' ? startInput : document.createTextNode(p));
@@ -422,8 +423,28 @@
     }
 
     var retryDelay = 1200;
+    /* 503 from the feed: the site cannot read its index (PHP without
+       SQLite3, say). One message, then one try every 5 minutes, only while
+       the tab is visible — not the quick retries meant for a passing
+       network or anti-DoS hiccup. */
+    var UNAVAILABLE_RETRY = 300000, pausedUntil = 0, unavailable = false, retryT = null;
+    function retryLater() {
+      clearTimeout(retryT);
+      retryT = setTimeout(function again() {
+        if (document.hidden) {
+          document.addEventListener('visibilitychange', function shown() {
+            if (document.hidden) return;
+            document.removeEventListener('visibilitychange', shown);
+            again();
+          });
+          return;
+        }
+        pausedUntil = 0;
+        update();
+      }, UNAVAILABLE_RETRY);
+    }
     function loadNext(urgent) {
-      if (loading || !hasMore) return;
+      if (loading || !hasMore || Date.now() < pausedUntil) return;
       loading = true;
       lastFetch = Date.now();
       var reqGen = gen;
@@ -433,11 +454,16 @@
       // URI (some anti-DoS such as mod_evasive block bursts).
       fetch(buildUrl(urgent ? batch : 200), { priority: 'high' })
         .then(function (r) {
-          if (!r.ok) throw new Error('HTTP ' + r.status);
+          if (!r.ok) { var err = new Error('HTTP ' + r.status); err.status = r.status; throw err; }
           return r.json();
         })
         .then(function (d) {
           if (reqGen !== gen) return;   // order changed in the meantime
+          if (unavailable) {
+            unavailable = false;
+            statusKey = '';
+            if (status) status.textContent = '';
+          }
           // First batch after a change of order or starting image: the old
           // images stayed on screen until now (no blank flash).
           if (swapPending) {
@@ -474,6 +500,15 @@
         .catch(function (e) {
           if (reqGen !== gen) return;
           loading = false;
+          if (e && e.status === 503) {
+            if (!unavailable && window.console) console.warn('[galinf] gallery unavailable, next try in 5 minutes');
+            unavailable = true;
+            pausedUntil = Date.now() + UNAVAILABLE_RETRY;
+            statusKey = 'unavailable';
+            if (status) status.textContent = t('UNAVAILABLE');
+            retryLater();
+            return;
+          }
           if (window.console) console.error('[galinf]', e);
           // Retry automatically (without this, standing still at the wall,
           // nothing restarted the load), with a PROGRESSIVE delay: if the
@@ -485,8 +520,15 @@
     }
 
     /* ---- justified layout ---- */
+    /* Usable width, rounded DOWN: clientWidth rounds to the nearest pixel,
+       so a fractional width (browser zoom, a percentage-wide theme) could
+       put the last tile of a row half a pixel past the bar above. */
+    function runwayWidth() {
+      return Math.floor(runway.getBoundingClientRect().width);
+    }
+
     function layout() {
-      var W = runway.clientWidth;
+      var W = runwayWidth();
       if (!W) return;
       lastWidth = W;
       // Row height: the admin's, times the size chosen in the bar.
@@ -505,8 +547,13 @@
         for (var k = 0; k < row.length; k++) {
           var it = items[row[k]];
           var w = (it.rw / it.rh) * h;
-          it.x = Math.round(x); it.y = Math.round(y);
-          it.w = Math.round(w); it.h = Math.round(h);
+          // Both edges rounded (not the width): the gaps stay even, and the
+          // last tile of a full row ends exactly at the right edge, never a
+          // pixel past it.
+          var left = Math.round(x);
+          var right = (!incomplete && k === row.length - 1) ? W : Math.round(x + w);
+          it.x = left; it.y = Math.round(y);
+          it.w = right - left; it.h = Math.round(h);
           x += w + gap;
         }
         y += h + gap;
@@ -694,7 +741,7 @@
        visible on its own. ---- */
     var statusKey = '';
     function renderStatus(lastSeen) {
-      if (!status || article) return;
+      if (!status || article || unavailable) return;
       var rect = runway.getBoundingClientRect();
       var atWall = rect.bottom < window.innerHeight + 300;
       // Waiting for a batch: the last known image is already on screen.
@@ -880,6 +927,7 @@
       gen++;
       swapPending = true;
       cursor = null; hasMore = true; loading = false;
+      pausedUntil = 0;   // the visitor's own action: one try at once
       if (!sameOrder) seed = null;
       statusKey = '';
       syncOrder();
@@ -1025,7 +1073,7 @@
         if (roFrame) return;
         roFrame = requestAnimationFrame(function () {
           roFrame = 0;
-          if (runway.clientWidth && runway.clientWidth !== lastWidth) { layout(); update(); }
+          if (runwayWidth() && runwayWidth() !== lastWidth) { layout(); update(); }
         });
       }).observe(runway);
     }
@@ -1034,7 +1082,7 @@
     window.addEventListener('resize', function () {
       clearTimeout(rT);
       rT = setTimeout(function () {
-        if (runway.clientWidth !== lastWidth) { layout(); }
+        if (runwayWidth() !== lastWidth) { layout(); }
         update();
       }, 150);
     });

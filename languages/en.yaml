@@ -150,6 +150,8 @@ ICU:
     MAINT:
       SCOPE_EMPTY_TITLE: "No page is selected yet."
       SCOPE_EMPTY_TEXT: "Nothing will be indexed until you choose which pages to use (“Indexed templates” and/or “Source pages/folders”, General tab). Save: the index is then built by itself, without thumbnails; run “Run all” below to create them."
+      SQLITE_MISSING_TITLE: "The index cannot be read: PHP’s “sqlite3” extension is not enabled."
+      SQLITE_MISSING_TEXT: "Visitors see “temporarily unavailable” instead of the gallery; nothing is lost (index and comments are kept). Enable the extension for the PHP version that runs the site (Debian/Ubuntu: “apt install phpX.Y-sqlite3”, then restart PHP; shared hosting: tick “sqlite3” in the PHP settings), then reload this page. If pages were saved in the meantime, run “Run all”."
       CAPTCHA_ISSUE_TITLE: "Visitors cannot post comments."
       # CAPTCHA_ISSUE_<code returned by the stats, upper-cased>.
       CAPTCHA_ISSUE_FORM_MISSING: "The anti-bot check chosen in the Comments tab (Cap, Turnstile or reCAPTCHA) relies on the Form plugin, which is missing, disabled or too old. Enable the Form plugin, or choose the Galinf question."
@@ -341,6 +343,7 @@ ICU:
       SIZE_NORMAL: "normal"
       SIZE_LARGE: "large"
       LOADING: "Loading…"
+      UNAVAILABLE: "The gallery is temporarily unavailable."
       COUNT: "{seen} / {total} images"
       COUNT_WAITING: "{seen} / {total} images — loading…"
       CLOSE: "Close"
@@ -387,6 +390,7 @@ ICU:
       ERR_CAPTCHA_EXPIRED: "This question has expired — answer the new one."
       ERR_CAPTCHA_FAILED: "The anti-bot check failed — please try again."
       ERR_CAPTCHA_UNAVAILABLE: "Comments are temporarily unavailable."
+      ERR_UNAVAILABLE: "Temporarily unavailable — please try again later."
       ERR_RATE_LIMITED: "Too many comments in a row — try again in a few minutes."
       ERR_DAILY_LIMIT: "The site has received all the comments it accepts today — try again tomorrow."
       ERR_UNKNOWN_PAGE: "Unknown page."

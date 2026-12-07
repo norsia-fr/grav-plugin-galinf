@@ -61,6 +61,7 @@ class GalinfPlugin extends Plugin
         'captcha_expired'     => 'This question has expired — answer the new one.',
         'captcha_failed'      => 'The anti-bot check failed — please try again.',
         'captcha_unavailable' => 'Comments are temporarily unavailable.',
+        'unavailable'         => 'Temporarily unavailable — please try again later.',
         'unknown_page'        => 'Unknown page.',
         'unknown_image'       => 'Unknown image.',
         'rate_limited'        => 'Too many comments in a row — try again in a few minutes.',
@@ -287,8 +288,8 @@ class GalinfPlugin extends Plugin
     {
         $uri = $this->grav['uri'];
 
-        // Posting a comment (POST, if enabled).
-        if ($this->config->get('plugins.galinf.comments_enabled', false)
+        // Posting a comment (POST, if comments are visible).
+        if (\Grav\Plugin\Galinf\Settings::commentsShown()
             && $this->matchesRoute($uri, Routes::get('comment_route'))
             && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $this->serveCommentAction();
@@ -327,10 +328,15 @@ class GalinfPlugin extends Plugin
      */
     private function serveMeta(): void
     {
+        if ($this->indexMissing()) {
+            $this->unavailable();
+        }
+
         $routeParam = $this->grav['uri']->query('route');
         $route = is_string($routeParam) ? '/' . ltrim($routeParam, '/') : '';
 
-        $enabled  = (bool) $this->config->get('plugins.galinf.comments_enabled', false);
+        // Comments visible to visitors (enabled AND panel reachable).
+        $enabled  = \Grav\Plugin\Galinf\Settings::commentsShown();
         $moderate = $this->isModerator();
         $showMeta = (bool) $this->config->get('plugins.galinf.sidebar_show_meta', true);
         $showExif = (bool) $this->config->get('plugins.galinf.sidebar_show_exif', false);
@@ -585,6 +591,9 @@ class GalinfPlugin extends Plugin
      */
     private function serveCommentAction(): void
     {
+        if ($this->indexMissing()) {
+            $this->unavailable();
+        }
         if (($_SERVER['HTTP_X_GALINF'] ?? '') !== '1') {
             $this->refuse('invalid', 400);
         }
@@ -989,6 +998,41 @@ class GalinfPlugin extends Plugin
     }
 
     /**
+     * The index cannot be opened: PHP has no SQLite3 (an extension a system
+     * update can remove). Said in grav.log once an hour, without a stack
+     * trace, instead of a crash on every request of every open gallery.
+     */
+    private function indexMissing(): bool
+    {
+        if (IndexDatabase::available()) {
+            return false;
+        }
+        try {
+            $flag = (string) $this->grav['locator']->findResource('cache://', true, true) . '/galinf-no-sqlite3';
+            $last = @filemtime($flag);
+            if ($last === false || time() - $last >= 3600) {
+                @touch($flag);
+                $this->grav['log']->critical(IndexDatabase::MISSING_EXTENSION);
+            }
+        } catch (\Throwable $e) {
+            // nothing to log with: the 503 below still answers
+        }
+        return true;
+    }
+
+    /**
+     * 503 for the public endpoints while the index cannot be opened. The
+     * gallery shows "temporarily unavailable" and asks again every 5
+     * minutes (Retry-After), the comment form shows the same words
+     * (FRONT.ERR_UNAVAILABLE).
+     */
+    private function unavailable(): void
+    {
+        header('Retry-After: 300');
+        $this->refuse('unavailable', 503);
+    }
+
+    /**
      * Refuses a comment submission. The browser shows the text of `code` in
      * the visitor's language (FRONT.ERR_<CODE> key); `error` is only the
      * English version, for a client without translations.
@@ -1075,6 +1119,10 @@ class GalinfPlugin extends Plugin
      */
     private function serveFeed(): void
     {
+        if ($this->indexMissing()) {
+            $this->unavailable();
+        }
+
         $uri    = $this->grav['uri'];
         $config = $this->config;
 
@@ -1105,7 +1153,8 @@ class GalinfPlugin extends Plugin
         $start = (is_string($startParam) && ctype_digit($startParam) && \strlen($startParam) <= 9) ? max(1, (int) $startParam) : 1;
 
         $randomMode = (string) $config->get('plugins.galinf.random_mode', 'shared');
-        $feed = new Feed($this->getDb(), (string) $this->grav['base_url'], $max, $randomMode);
+        $feed = new Feed($this->getDb(), (string) $this->grav['base_url'], $max, $randomMode,
+            \Grav\Plugin\Galinf\Settings::commentsShown());
         $payload = $feed->build($sort, $cursor, $limit, $seed, $route, $field, $start);
 
         header('Content-Type: application/json; charset=utf-8');
@@ -1461,6 +1510,12 @@ class GalinfPlugin extends Plugin
             && empty($this->pendingSubtreeReindex) && empty($this->pendingSubtreeDelete)
             && empty($this->pendingCommentMove) && empty($this->pendingCommentRecount)
             && empty($this->pendingFolders) && !$this->pendingScopeReindex) {
+            return;
+        }
+
+        // No SQLite3: nothing can be written. The index is rebuilt with "Run
+        // all" once the extension is back (the Maintenance tab says so).
+        if ($this->indexMissing()) {
             return;
         }
 

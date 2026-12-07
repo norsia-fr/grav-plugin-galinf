@@ -502,6 +502,12 @@ class ReindexService
      */
     public static function stats(): array
     {
+        // PHP without SQLite3 (e.g. removed by a system update): the
+        // Maintenance tab says so instead of "Statistics unavailable".
+        if (!IndexDatabase::available()) {
+            return ['sqlite_missing' => true];
+        }
+
         $db = IndexDatabase::fromConfig();
         $db->migrate();
         $config = Grav::instance()['config'];

@@ -150,6 +150,8 @@ ICU:
     MAINT:
       SCOPE_EMPTY_TITLE: "Aucune page n’est encore choisie."
       SCOPE_EMPTY_TEXT: "Rien ne sera indexé tant que vous n’aurez pas choisi les pages à utiliser (« Templates indexés » et/ou « Pages/dossiers sources », onglet Général). Enregistrez : l’index se construit alors de lui-même, sans vignettes ; lancez « Tout faire » ci-dessous pour les créer."
+      SQLITE_MISSING_TITLE: "L’index ne peut pas être lu : l’extension PHP « sqlite3 » n’est pas activée."
+      SQLITE_MISSING_TEXT: "Les visiteurs voient « momentanément indisponible » à la place de la galerie ; rien n’est perdu (index et commentaires conservés). Activez l’extension pour la version de PHP qui fait tourner le site (Debian/Ubuntu : « apt install phpX.Y-sqlite3 », puis redémarrez PHP ; hébergement mutualisé : cochez « sqlite3 » dans les réglages PHP), puis rechargez cette page. Si des pages ont été enregistrées entre-temps, lancez « Tout faire »."
       CAPTCHA_ISSUE_TITLE: "Les visiteurs ne peuvent pas commenter."
       # CAPTCHA_ISSUE_<code returned by the stats, upper-cased>.
       CAPTCHA_ISSUE_FORM_MISSING: "La vérification anti-robot choisie dans l’onglet Commentaires (Cap, Turnstile ou reCAPTCHA) repose sur le plugin Form, absent, désactivé ou trop ancien. Activez le plugin Form, ou choisissez la question Galinf."
@@ -341,6 +343,7 @@ ICU:
       SIZE_NORMAL: "normale"
       SIZE_LARGE: "grande"
       LOADING: "Chargement…"
+      UNAVAILABLE: "La galerie est momentanément indisponible."
       COUNT: "{seen} / {total} images"
       COUNT_WAITING: "{seen} / {total} images — chargement…"
       CLOSE: "Fermer"
@@ -387,6 +390,7 @@ ICU:
       ERR_CAPTCHA_EXPIRED: "Cette question a expiré — répondez à la nouvelle."
       ERR_CAPTCHA_FAILED: "La vérification anti-robot a échoué — réessayez."
       ERR_CAPTCHA_UNAVAILABLE: "Les commentaires sont momentanément indisponibles."
+      ERR_UNAVAILABLE: "Momentanément indisponible — réessayez plus tard."
       ERR_RATE_LIMITED: "Trop de commentaires d’affilée — réessayez dans quelques minutes."
       ERR_DAILY_LIMIT: "Le site a reçu tous les commentaires qu’il accepte aujourd’hui — réessayez demain."
       ERR_UNKNOWN_PAGE: "Page inconnue."

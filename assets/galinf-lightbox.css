@@ -301,7 +301,9 @@
 }
 .galinf-strip-scroll::-webkit-scrollbar { height: 6px; }
 .galinf-strip-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,.3); border-radius: 3px; }
-.galinf-strip-run { position: relative; height: 100%; }
+/* Fewer thumbnails than the strip can hold: centered (auto margins on a
+   block of fixed width); more: margins 0, the strip scrolls as before. */
+.galinf-strip-run { position: relative; height: 100%; margin: 0 auto; }
 
 .galinf-th {
     position: absolute;

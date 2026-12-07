@@ -19,9 +19,13 @@ class Feed
     /** `random` order: 'shared' (precomputed shuffle) | 'live' (one per visit). */
     private string $randomMode;
 
-    public function __construct(IndexDatabase $db, string $baseUrl, int $maxLimit = 200, string $randomMode = 'shared')
+    /** Comments visible (false: counts at 0, no commented order; see Settings::commentsShown). */
+    private bool $counts;
+
+    public function __construct(IndexDatabase $db, string $baseUrl, int $maxLimit = 200, string $randomMode = 'shared', bool $counts = true)
     {
         $this->db = $db;
+        $this->counts = $counts;
         // Relative base_url (e.g. "/galinf"), prefixed to stored paths.
         $this->baseUrl = rtrim($baseUrl, '/');
         $this->maxLimit = $maxLimit;
@@ -51,6 +55,11 @@ class Feed
         }
 
         $sort = self::normalizeSort($sort);
+        // Comments not visible: no commented order either (it would tell
+        // which images have comments), the default order instead.
+        if (!$this->counts && isset(self::COMMENTED[$sort])) {
+            $sort = 'desc';
+        }
 
         // First batch: total (counter) and actual starting position. Counting
         // reads every row of the index (~18 ms for 50,000 images on a
@@ -311,7 +320,7 @@ class Feed
             'article_route' => $r['article_route'],
             'article_title' => $r['article_title'],
             'animated'      => !empty($r['animated']),
-            'comments'      => (int) ($r['comments_count'] ?? 0),
+            'comments'      => $this->counts ? (int) ($r['comments_count'] ?? 0) : 0,
         ];
     }
 

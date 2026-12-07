@@ -82,6 +82,7 @@ class GalinfReindexField extends HTMLElement {
         this._field = null;
         this._value = null;
         this._stats = null;
+        this._noSqlite = false;   // PHP without SQLite3 (stats)
         this._busy = false;
         this._sel = new Set();      // ticked image_path values
         this._errors = new Map();   // image_path → failure message
@@ -142,6 +143,13 @@ class GalinfReindexField extends HTMLElement {
     async _loadStats() {
         try {
             this._stats = await this._api('GET', '/galinf/stats');
+            // PHP without SQLite3: nothing can be read or run (notice).
+            this._noSqlite = !!this._stats?.sqlite_missing;
+            if (this._noSqlite) {
+                this._stats = null;
+                this._render();
+                return;
+            }
             // The stats only carry the first 20: multiple selection needs
             // the full list.
             const m = this._stats?.missing_thumbs;
@@ -414,7 +422,7 @@ class GalinfReindexField extends HTMLElement {
     }
 
     _actionsHtml() {
-        const off = this._busy || this._shrink ? 'disabled' : '';
+        const off = this._busy || this._shrink || this._noSqlite ? 'disabled' : '';
         const row = (a) => `
             <div class="action ${a.primary ? 'primary' : ''} ${a.kind || ''}">
                 <span class="chip">${icon(a.id)}</span>
@@ -429,6 +437,14 @@ class GalinfReindexField extends HTMLElement {
                 <h4>${T(g.title)}</h4>
                 ${g.ids.map((id) => row(ACTIONS.find((a) => a.id === id))).join('')}
             </div>`).join('');
+    }
+
+    // PHP without SQLite3 (an extension a system update can remove): the
+    // gallery answers "temporarily unavailable", say what to do.
+    _sqliteHtml() {
+        if (!this._noSqlite) return '';
+        return `<div class="notice bad" role="alert">
+            <strong class="title">${T('SQLITE_MISSING_TITLE')}</strong> ${T('SQLITE_MISSING_TEXT')}</div>`;
     }
 
     // No page chosen yet (default after installing): say where to choose.
@@ -813,6 +829,7 @@ class GalinfReindexField extends HTMLElement {
                 .missing .by { display: block; }
                 .missing .doing { display: block; color: var(--g-warn-fg); font-weight: 600; }
             </style>
+            ${this._sqliteHtml()}
             ${this._captchaHtml()}
             ${this._routeHtml()}
             ${this._selectionHtml()}

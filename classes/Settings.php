@@ -39,6 +39,23 @@ final class Settings
         return max($min, min($max, (int) $value));
     }
 
+    /**
+     * Can visitors see comments at all? Comments on, the info panel on, and
+     * a way to open it: its button, or the panel open by default (with the
+     * button hidden, its state is imposed). Otherwise the feed sends no
+     * comment count (0), so the tiles show no badge: a number nobody can
+     * open says nothing.
+     */
+    public static function commentsShown(): bool
+    {
+        $config = Grav::instance()['config'];
+        $get = static fn(string $k, bool $d): bool => (bool) $config->get('plugins.galinf.' . $k, $d);
+
+        return $get('comments_enabled', false)
+            && $get('show_info_sidebar', true)
+            && ($get('btn_info', true) || $get('sidebar_default_open', false));
+    }
+
     /** Image extensions when none is set (or none is accepted). */
     public const DEFAULT_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
 

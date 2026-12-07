@@ -86,8 +86,8 @@ class GalleryRenderer
         // (absent if the panel is disabled).
         if ($cfg('show_info_sidebar', true)) {
             $attrs['data-meta'] = $base . Routes::get('meta_route');
-            // Comment posting endpoint (if enabled).
-            if ($cfg('comments_enabled', false)) {
+            // Comment posting endpoint (if comments are visible).
+            if (Settings::commentsShown()) {
                 $attrs['data-comment'] = $base . Routes::get('comment_route');
             }
         }
@@ -105,9 +105,12 @@ class GalleryRenderer
             // shortcodes' old sort="recent"/"oldest" values remain valid).
             $sort  = (string) ($opts['sort'] ?? '');
             $field = (string) ($opts['field'] ?? '');
-            $comments = (bool) $cfg('comments_enabled', false);
+            // Comments visible to visitors (enabled AND reachable through
+            // the info panel): otherwise nothing about them, not even the
+            // commented orders.
+            $comments = Settings::commentsShown();
             $sort = Feed::normalizeSort($sort !== '' ? $sort : (string) $cfg('default_sort', 'desc'));
-            // A commented order without comments: nothing to show.
+            // A commented order without visible comments: default order.
             if (!$comments && isset(Feed::COMMENTED[$sort])) {
                 $sort = 'desc';
             }
