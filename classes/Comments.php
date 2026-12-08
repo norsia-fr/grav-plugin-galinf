@@ -434,6 +434,25 @@ class Comments
     }
 
     /**
+     * All comments, approved or waiting (admin "Info" tab). Read from the
+     * Flex index alone, like orphans().
+     *
+     * @return array{total:int, approved:int, pending:int}
+     */
+    public static function counts(): array
+    {
+        $total = $approved = 0;
+        foreach (self::entries() as $entry) {
+            $total++;
+            if (!empty($entry['approved'])) {
+                $approved++;
+            }
+        }
+
+        return ['total' => $total, 'approved' => $approved, 'pending' => $total - $approved];
+    }
+
+    /**
      * @return array{pages:int, images:int} orphan comments per cause
      */
     public static function orphanCounts(): array

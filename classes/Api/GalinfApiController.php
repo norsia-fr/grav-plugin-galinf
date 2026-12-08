@@ -122,6 +122,28 @@ class GalinfApiController extends AbstractApiController
     }
 
     /**
+     * GET /galinf/info — figures of the "Info" tab (gallery, comments,
+     * thumbnails, index file, versions). Same permission as the stats.
+     */
+    public function info(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requirePermission($request, 'api.system.read');
+
+        return ApiResponse::create(\Grav\Plugin\Galinf\Info::collect());
+    }
+
+    /**
+     * GET /galinf/integrity — SQLite's integrity check of the index (reads
+     * the whole file: on request only, from the "Info" tab).
+     */
+    public function integrity(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requirePermission($request, 'api.system.read');
+
+        return ApiResponse::create(\Grav\Plugin\Galinf\Info::integrity());
+    }
+
+    /**
      * GET /galinf/formats — what this server can do with each image format
      * (note under "Included image extensions"). Same permission as reading
      * the plugin's settings.

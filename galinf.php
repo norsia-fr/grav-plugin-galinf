@@ -1112,6 +1112,10 @@ class GalinfPlugin extends Plugin
         $routes->post('/galinf/shrink', [$controller, 'shrink']);
         // Image preview for a comment's edit form.
         $routes->get('/galinf/comment-preview/{key}', [$controller, 'commentPreview']);
+        // "Info" tab: figures (read only), and SQLite's integrity check on
+        // request.
+        $routes->get('/galinf/info', [$controller, 'info']);
+        $routes->get('/galinf/integrity', [$controller, 'integrity']);
     }
 
     /**

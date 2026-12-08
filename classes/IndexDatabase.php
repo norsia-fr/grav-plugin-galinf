@@ -1201,6 +1201,62 @@ class IndexDatabase
         $stmt->execute();
     }
 
+    /**
+     * Counts for the admin "Info" tab, in one pass over the table.
+     * `visible` = what the infinite gallery shows right now (same filter as
+     * countImages()); `scheduled` / `expired` = outside their publication
+     * dates right now (future start / past end).
+     *
+     * @return array{indexed:int, visible:int, hidden_global:int, hidden_article:int,
+     *               scheduled:int, expired:int, animated:int, articles:int,
+     *               thumbs:int, no_thumb:int}
+     */
+    public function infoCounts(): array
+    {
+        $db  = $this->connect();
+        $now = time();
+        $row = $db->querySingle(
+            'SELECT COUNT(*) AS indexed,
+                    SUM(hide_global = 0 AND ' . $this->live() . ') AS visible,
+                    SUM(hide_global = 1) AS hidden_global,
+                    SUM(hide_article = 1) AS hidden_article,
+                    SUM(publish_at IS NOT NULL AND publish_at > ' . $now . ') AS scheduled,
+                    SUM(unpublish_at IS NOT NULL AND unpublish_at <= ' . $now . ') AS expired,
+                    SUM(animated = 1) AS animated,
+                    COUNT(DISTINCT article_route) AS articles,
+                    SUM(thumb_path IS NOT NULL) AS thumbs,
+                    SUM(thumb_path IS NULL AND animated = 0) AS no_thumb
+             FROM images',
+            true
+        );
+
+        return array_map('intval', \is_array($row) ? $row : []);
+    }
+
+    /** Version of the database's schema (PRAGMA user_version). */
+    public function schemaVersion(): int
+    {
+        return (int) $this->connect()->querySingle('PRAGMA user_version');
+    }
+
+    /**
+     * SQLite's own check of the file ("Check integrity" in the Info tab).
+     * Reads the whole database: on demand only.
+     *
+     * @return array{ok:bool, errors:list<string>} at most 20 errors
+     */
+    public function integrityCheck(): array
+    {
+        $res = $this->connect()->query('PRAGMA integrity_check(20)');
+        $lines = [];
+        while ($res && ($row = $res->fetchArray(SQLITE3_NUM))) {
+            $lines[] = (string) $row[0];
+        }
+        $ok = $lines === ['ok'];
+
+        return ['ok' => $ok, 'errors' => $ok ? [] : $lines];
+    }
+
     public function lastIndexedAt(): ?int
     {
         $db = $this->connect();

@@ -268,6 +268,24 @@ articles that are not published yet.
 To check: `https://your-site/user/data/galinf/gallery.sqlite` must answer
 403 (or 404), never download a file.
 
+## Backing up
+
+The plugin has no backup of its own: Grav's site backup (admin, **Tools** →
+**Backups**, or `bin/grav backup`) already contains everything, with its
+default profile:
+
+- the comments, `user/data/galinf/comments/`: **the only data that cannot be
+  recreated**;
+- the settings, `user/config/plugins/galinf.yaml`;
+- the index, `user/data/galinf/gallery.sqlite`, and the thumbnails,
+  `galinf-thumbs/`: both are rebuilt by **Run all** anyway.
+
+Grav has no restore button. To get the gallery's data back, copy from the
+backup's zip the `user/data/galinf/comments/` folder and, if needed,
+`user/config/plugins/galinf.yaml` (the files must be writable by the web
+server), then run **Run all** in the **Maintenance** tab: it rebuilds the
+index and recounts the comments.
+
 ## Uninstalling
 
 Removing the plugin does not delete what it created on the server. This is

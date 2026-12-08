@@ -521,3 +521,17 @@ form:
               type: galinf-uninstall
               label: PLUGIN_GALINF.UNINSTALL_ACTION
               help: PLUGIN_GALINF.UNINSTALL_ACTION_HELP
+
+        tab_info:
+          type: tab
+          title: PLUGIN_GALINF.TAB_INFO
+          fields:
+            section_info:
+              type: section
+              title: PLUGIN_GALINF.TAB_INFO
+              underline: true
+
+            info_panel:
+              # Read-only figures (admin-next/fields/galinf-info.js). Field
+              # without a value: takes no part in saving the form.
+              type: galinf-info
