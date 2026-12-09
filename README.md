@@ -537,6 +537,22 @@ markers simply no longer shows that line.
 > image private, put it on a page with an access rule (see "Restricted-access
 > pages").
 
+## Markdown export for AI agents
+
+Grav can serve any page as Markdown (`/my-article.md`,
+`system.pages.markdown_output`). The gallery is built by its script, so its
+images are not in that export: instead, on a page whose content holds a
+gallery, the plugin adds the number of images a visitor sees there to the
+export's frontmatter (Grav 2.2.38 or later):
+
+```yaml
+gallery:
+  images: 65
+```
+
+A gallery placed by `galinf()` in a theme template is not counted: Grav
+writes the frontmatter before rendering the templates.
+
 ## Comments
 
 Each image can be commented on from the lightbox info panel. The flat-file

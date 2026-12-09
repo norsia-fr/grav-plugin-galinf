@@ -202,6 +202,10 @@ class GalinfPlugin extends Plugin
             // galinf() / galinf_article() Twig functions (native
             // alternative to the shortcode in a template).
             'onTwigInitialized'     => ['onTwigInitialized', 0],
+            // Grav's Markdown export (`<route>.md`, Grav 2.2.38+; never fired
+            // before): number of images of the page's galleries in the
+            // frontmatter, the script-built galleries being absent from it.
+            'onMarkdownOutputFrontmatter' => ['onMarkdownOutputFrontmatter', 0],
         ];
     }
 
@@ -299,6 +303,33 @@ class GalinfPlugin extends Plugin
         if ($this->config->get('plugins.galinf.show_info_sidebar', true)
             && $this->matchesRoute($uri, Routes::get('meta_route'))) {
             $this->serveMeta();
+        }
+    }
+
+    /**
+     * Markdown export of a page holding a gallery: `gallery: {images: N}` in
+     * its frontmatter (see MarkdownExport). Nothing when the page has no
+     * gallery, when it shows no image, or if anything fails: the export
+     * must never break because of galinf.
+     */
+    public function onMarkdownOutputFrontmatter(Event $event): void
+    {
+        $page = $event['page'] ?? null;
+        $frontmatter = $event['frontmatter'] ?? null;
+        if (!$page instanceof PageInterface || !\is_array($frontmatter) || !IndexDatabase::available()) {
+            return;
+        }
+        try {
+            // Processed content (shortcodes run): Grav renders the page
+            // right after anyway, from this same cached content.
+            $images = \Grav\Plugin\Galinf\MarkdownExport::imageCount((string) $page->content());
+        } catch (\Throwable $e) {
+            $this->grav['log']->warning('galinf: Markdown export, image count skipped — ' . $e->getMessage());
+            return;
+        }
+        if ($images > 0) {
+            $frontmatter['gallery'] = ['images' => $images];
+            $event['frontmatter'] = $frontmatter;
         }
     }
 
