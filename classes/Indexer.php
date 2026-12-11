@@ -83,9 +83,11 @@ class Indexer
         $this->db = $db;
         $this->excludeTagArticle = mb_strtolower(trim($excludeTagArticle));
         $this->excludeTagGlobal  = mb_strtolower(trim($excludeTagGlobal));
-        $this->templates = $templates;
+        // Spaces around a name would make it match nothing ("/blog "): a
+        // configuration edited by hand, or saved by an older admin field.
+        $this->templates = self::cleanList($templates);
         $this->thumbWidth = $thumbWidth;
-        $this->roots = $roots;
+        $this->roots = self::cleanList($roots);
         // Normalize (lowercase, no dot, no duplicate), without the refused
         // formats (SVG: see Settings::REFUSED_EXTENSIONS).
         $this->extensions = Settings::cleanExtensions($extensions);
@@ -106,11 +108,30 @@ class Indexer
             $db,
             (array) $config->get('plugins.galinf.templates', ['item']),
             Settings::int('thumb_width'),   // bounded like in the admin form
-            array_filter((array) $config->get('plugins.galinf.roots', [])),
+            (array) $config->get('plugins.galinf.roots', []),
             (array) $config->get('plugins.galinf.extensions', ['jpg', 'jpeg', 'png', 'webp', 'gif']),
             (string) $config->get('plugins.galinf.exclude_tag_article', 'nogal'),
             (string) $config->get('plugins.galinf.exclude_tag_global', 'nogalinf')
         );
+    }
+
+    /**
+     * Trimmed, non-empty, unique strings of a configured list.
+     *
+     * @param array<mixed> $list
+     * @return string[]
+     */
+    private static function cleanList(array $list): array
+    {
+        $clean = [];
+        foreach ($list as $item) {
+            $item = \is_scalar($item) ? trim((string) $item) : '';
+            if ($item !== '') {
+                $clean[$item] = true;
+            }
+        }
+
+        return array_map('strval', array_keys($clean));
     }
 
     public function setThumbMode(string $mode): void

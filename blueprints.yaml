@@ -49,19 +49,28 @@ form:
               title: PLUGIN_GALINF.SECTION_SOURCES
               underline: true
 
+            # Chosen from the site's templates (Grav's list, as in a page's
+            # Advanced tab): nothing to type, so no misspelled name.
             templates:
-              type: array
+              type: select
+              multiple: true
               label: PLUGIN_GALINF.TEMPLATES
               help: PLUGIN_GALINF.TEMPLATES_HELP
-              value_only: true
-              placeholder_value: item
+              data-options@: '\Grav\Common\Page\Pages::pageTypes'
+              validate:
+                type: array
 
+            # Page picker (tree + search); "root" = the whole site. Stored
+            # as before: a list of routes.
             roots:
-              type: array
+              type: pages
+              multiple: true
+              show_root: true
+              show_modular: false
               label: PLUGIN_GALINF.ROOTS
               help: PLUGIN_GALINF.ROOTS_HELP
-              value_only: true
-              placeholder_value: /blog
+              validate:
+                type: array
 
             extensions:
               type: array
