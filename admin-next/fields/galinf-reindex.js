@@ -88,6 +88,7 @@ const partOf = (action) => GROUPS.find((g) => g.ids.includes(action.id))?.part;
 
 const S = {
     stats: null,
+    loading: false,    // stats request on its way (tiles show "—", not "unavailable")
     noSqlite: false,   // PHP without SQLite3 (stats)
     busy: false,
     sel: new Set(),      // ticked image_path values
@@ -125,12 +126,15 @@ async function api(method, path, body) {
 }
 
 async function loadStats() {
+    S.loading = true;
+    renderAll();
     try {
         S.stats = await api('GET', '/galinf/stats');
         // PHP without SQLite3: nothing can be read or run (notice).
         S.noSqlite = !!S.stats?.sqlite_missing;
         if (S.noSqlite) {
             S.stats = null;
+            S.loading = false;
             renderAll();
             return;
         }
@@ -143,6 +147,7 @@ async function loadStats() {
     } catch (e) {
         S.stats = null;
     }
+    S.loading = false;
     renderAll();
 }
 
@@ -535,7 +540,11 @@ class GalinfReindexField extends HTMLElement {
 
     // Figures header of the block: three markers readable at a glance.
     _tilesHtml() {
-        if (!S.stats) return `<div class="tiles"><div class="tile"><b>—</b><span>${T('STATS_UNAVAILABLE')}</span></div></div>`;
+        if (!S.stats && S.loading) {
+            return `<div class="tiles">${['TILE_INDEXED', 'TILE_LAST', 'TILE_MISSING'].map((k) =>
+                `<div class="tile"><b>—</b><span>${T(k, { n: 2 })}</span></div>`).join('')}</div>`;
+        }
+        if (!S.stats) return `<div class="tiles"><div class="tile wide"><b>—</b><span>${T('STATS_UNAVAILABLE')}</span></div></div>`;
         const ts = S.stats.last_indexed_at;
         const when = ts ? dateTime(ts) : T('NEVER');
         const total = S.stats.total ?? 0;
@@ -710,6 +719,7 @@ class GalinfReindexField extends HTMLElement {
                 .tile b { display: block; font-size: var(--g-text-lg); font-weight: 600; line-height: 1.3; }
                 .tile span { font-size: var(--g-text-xs); color: var(--g-soft); }
                 .tile.warn b { color: var(--g-warn-fg); }
+                .tile.wide { grid-column: 1 / -1; }
                 .group h4 {
                     margin: 1.25rem 0 .15rem;
                     font-size: var(--g-text-xs); font-weight: 600; letter-spacing: .06em;

@@ -86,10 +86,11 @@ indexed by default**, so that no unwanted image ends up in a public gallery.
 
 1. **Choose the pages.** In the admin, Plugins → Galinf → **General** tab,
    fill in at least one of the two lists, then save:
-   - **Source pages/folders**: routes whose pages are indexed, e.g. `/blog`
-     (`/` for the whole site);
-   - **Indexed templates**: page templates whose images are indexed, e.g.
-     `item` for blog articles.
+   - **Source pages/folders**: pages whose images are indexed, with the
+     pages under them, chosen in the site's page tree, e.g. `/blog` (`/`
+     for the whole site);
+   - **Indexed templates**: page templates whose images are indexed, chosen
+     in the list of the site's templates, e.g. `item` for blog articles.
 
    With both, only the pages matching both are taken.
 2. **Build the index.** Still in the plugin options, **Maintenance** tab →
@@ -162,8 +163,8 @@ Example article template (`item.html.twig` or a `blogitem.html.twig`):
 
 ## Configuration
 
-Options are set in the admin (Plugins → Galinf), spread over five tabs. Each
-option explains itself in place.
+Options are set in the admin (Plugins → Galinf), spread over five tabs, plus
+an **Info** tab to read. Each option explains itself in place.
 
 | Tab | What you set there |
 |---|---|
@@ -172,6 +173,7 @@ option explains itself in place.
 | **Lightbox** | Loop, info panel, thumbnail strip, and whether to show each toolbar button. |
 | **Comments** | Enabling, pre-moderation, who can comment, required nickname, maximum length and counter, anti-bot check, comments per day. |
 | **Maintenance** | Index status, reindexing, thumbnail purge, orphan comments, reshuffle of the random order, oversized images, data deletion before uninstalling. |
+| **Info** | Figures only: images in the index, shown or hidden, comments, thumbnails, index file, and a check of the index's integrity. |
 
 **"Random" order.** Two ways, set in the Gallery tab:
 - **Precomputed** (default): one shuffle shared by everyone, each visit

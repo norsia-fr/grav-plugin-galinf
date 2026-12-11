@@ -1,3 +1,19 @@
+# v3.2.0
+## 12/12/2026
+
+1. [](#new)
+    * **An Info tab** in the plugin settings, read-only: what the gallery holds (images in the index, shown in the infinite gallery, hidden by a tag, not published yet or no longer, animated GIFs, pages with images, last indexing), the comments (stored, approved, waiting, orphans), the thumbnails (width, made, missing) and the index file (size, pending writes, schema version), with a **Check integrity** button (SQLite reads the whole index and checks it). New admin endpoints `GET /galinf/info` and `GET /galinf/integrity` (permission `api.system.read`).
+    * **Grav's Markdown export** (`<page>.md`, Grav 2.2.38 or later) of a page holding a gallery now gives the number of images in its frontmatter (`gallery: images: N`): the gallery itself, built by its script, is not in that export. README: new "Markdown export for AI agents" section.
+2. [](#improved)
+    * **General tab: nothing to type any more.** "Source pages/folders" is chosen in the site's page tree, "Indexed templates" in the list of the site's templates, and "Included image extensions" among the image formats Grav knows on the site.
+    * **Settings shown only when they matter**: those that depend on another one (the bar's options, the info panel's, the thumbnail strip's, every comment setting, the daily limit) only appear while it is on, under it and linked to it by a line; their values are kept. "Unlimited per day" becomes **"Limit per day"** (same setting, nothing to change).
+    * **Tidier settings**: input fields have a width suited to their content, number fields show their unit, long option labels are shorter with a note under the field, and the bar above the gallery has its own section in the Gallery tab ("Show the bar", "Hidden at first", "Distance from the top").
+    * **Lightbox tab: the toolbar buttons are a row of toggle buttons**, each with the icon and name it has in the lightbox (highlighted = shown), followed by the thumbnail strip's settings.
+    * **Maintenance tab**: the figures at the top, then one section each for routine upkeep, rebuilds and uninstalling, with their explanations visible and a readable line length on wide screens. An operation in progress stays visible when you switch tabs and come back. While the figures load, they show "—" instead of "Statistics unavailable".
+    * **README: new "Backing up" section**: Grav's site backup already holds everything the plugin needs (comments, settings; index and thumbnails are rebuilt by **Run all**).
+3. [](#bugfix)
+    * **Spaces around a page route or a template name** in a configuration edited by hand no longer make it match nothing.
+
 # v3.1.1
 ## 12/07/2026
 
