@@ -91,6 +91,7 @@ form:
 
             auto_reindex:
               type: select
+              size: medium
               label: PLUGIN_GALINF.AUTO_REINDEX
               help: PLUGIN_GALINF.AUTO_REINDEX_HELP
               default: never
@@ -110,6 +111,7 @@ form:
 
             batch_size:
               type: number
+              size: x-small
               label: PLUGIN_GALINF.BATCH_SIZE
               append: PLUGIN_GALINF.UNIT_IMAGES
               help: PLUGIN_GALINF.BATCH_SIZE_HELP
@@ -121,6 +123,7 @@ form:
 
             sort_field:
               type: select
+              size: medium
               label: PLUGIN_GALINF.SORT_FIELD
               help: PLUGIN_GALINF.SORT_FIELD_HELP
               default: date
@@ -130,6 +133,7 @@ form:
 
             default_sort:
               type: select
+              size: medium
               label: PLUGIN_GALINF.DEFAULT_SORT
               help: PLUGIN_GALINF.DEFAULT_SORT_HELP
               default: desc
@@ -144,8 +148,10 @@ form:
 
             random_mode:
               type: select
+              size: medium
               label: PLUGIN_GALINF.RANDOM_MODE
               help: PLUGIN_GALINF.RANDOM_MODE_HELP
+              description: PLUGIN_GALINF.RANDOM_MODE_DESCRIPTION
               default: shared
               options:
                 shared: PLUGIN_GALINF.RANDOM_MODE_SHARED
@@ -153,6 +159,7 @@ form:
 
             random_reshuffle:
               type: select
+              size: medium
               label: PLUGIN_GALINF.RANDOM_RESHUFFLE
               help: PLUGIN_GALINF.RANDOM_RESHUFFLE_HELP
               default: daily
@@ -177,6 +184,9 @@ form:
               type: conditional
               condition: show_sort_control
               fields:
+                toolbar_options_mark:
+                  type: galinf-group
+
                 toolbar_collapsed:
                   type: toggle
                   label: PLUGIN_GALINF.TOOLBAR_COLLAPSED
@@ -190,6 +200,7 @@ form:
 
                 toolbar_sticky_offset:
                   type: number
+                  size: x-small
                   label: PLUGIN_GALINF.TOOLBAR_STICKY_OFFSET
                   help: PLUGIN_GALINF.TOOLBAR_STICKY_OFFSET_HELP
                   default: 0
@@ -201,6 +212,7 @@ form:
 
             target_row_height:
               type: number
+              size: x-small
               label: PLUGIN_GALINF.TARGET_ROW_HEIGHT
               help: PLUGIN_GALINF.TARGET_ROW_HEIGHT_HELP
               append: px
@@ -212,6 +224,7 @@ form:
 
             gap:
               type: number
+              size: x-small
               label: PLUGIN_GALINF.GAP
               help: PLUGIN_GALINF.GAP_HELP
               append: px
@@ -228,6 +241,7 @@ form:
 
             thumb_width:
               type: number
+              size: x-small
               label: PLUGIN_GALINF.THUMB_WIDTH
               append: px
               help: PLUGIN_GALINF.THUMB_WIDTH_HELP
@@ -263,6 +277,7 @@ form:
 
             exclude_tag_article:
               type: text
+              size: medium
               label: PLUGIN_GALINF.EXCLUDE_TAG_ARTICLE
               help: PLUGIN_GALINF.EXCLUDE_TAG_ARTICLE_HELP
               default: nogal
@@ -270,6 +285,7 @@ form:
 
             exclude_tag_global:
               type: text
+              size: medium
               label: PLUGIN_GALINF.EXCLUDE_TAG_GLOBAL
               help: PLUGIN_GALINF.EXCLUDE_TAG_GLOBAL_HELP
               default: nogalinf
@@ -282,6 +298,7 @@ form:
 
             preload_margin:
               type: number
+              size: x-small
               label: PLUGIN_GALINF.PRELOAD_MARGIN
               append: px
               help: PLUGIN_GALINF.PRELOAD_MARGIN_HELP
@@ -293,6 +310,7 @@ form:
 
             metadata_lookahead:
               type: number
+              size: x-small
               label: PLUGIN_GALINF.METADATA_LOOKAHEAD
               append: PLUGIN_GALINF.UNIT_IMAGES_AHEAD
               help: PLUGIN_GALINF.METADATA_LOOKAHEAD_HELP
@@ -336,6 +354,9 @@ form:
               type: conditional
               condition: show_info_sidebar
               fields:
+                sidebar_options_mark:
+                  type: galinf-group
+
                 sidebar_show_meta:
                   type: toggle
                   label: PLUGIN_GALINF.SIDEBAR_SHOW_META
@@ -374,6 +395,9 @@ form:
               type: conditional
               condition: btn_strip
               fields:
+                strip_options_mark:
+                  type: galinf-group
+
                 strip_default_open:
                   type: toggle
                   label: PLUGIN_GALINF.STRIP_DEFAULT_OPEN
@@ -460,6 +484,9 @@ form:
               type: conditional
               condition: comments_enabled
               fields:
+                comments_options_mark:
+                  type: galinf-group
+
                 comments_moderation:
                   type: toggle
                   label: PLUGIN_GALINF.COMMENTS_MODERATION
@@ -473,6 +500,7 @@ form:
 
                 comments_who:
                   type: select
+                  size: medium
                   label: PLUGIN_GALINF.COMMENTS_WHO
                   default: anonymous
                   options:
@@ -493,6 +521,7 @@ form:
 
                 comments_max_length:
                   type: number
+                  size: x-small
                   label: PLUGIN_GALINF.COMMENTS_MAX_LENGTH
                   append: PLUGIN_GALINF.UNIT_CHARS
                   help: PLUGIN_GALINF.COMMENTS_MAX_LENGTH_HELP
@@ -515,8 +544,10 @@ form:
 
                 comments_captcha:
                   type: select
+                  size: medium
                   label: PLUGIN_GALINF.COMMENTS_CAPTCHA
                   help: PLUGIN_GALINF.COMMENTS_CAPTCHA_HELP
+                  description: PLUGIN_GALINF.COMMENTS_CAPTCHA_DESCRIPTION
                   default: galinf
                   options:
                     galinf: PLUGIN_GALINF.COMMENTS_CAPTCHA_GALINF
@@ -525,13 +556,31 @@ form:
                     recaptcha: PLUGIN_GALINF.COMMENTS_CAPTCHA_RECAPTCHA
                     none: PLUGIN_GALINF.COMMENTS_CAPTCHA_NONE
 
-                # Hidden while “no daily limit” is on.
+                # Shown the positive way ("Limit per day": Enabled =
+                # limited) over the stored key, which stays
+                # comments_daily_unlimited (no migration): Enabled = false.
+                comments_daily_unlimited:
+                  type: toggle
+                  label: PLUGIN_GALINF.COMMENTS_DAILY_LIMIT
+                  help: PLUGIN_GALINF.COMMENTS_DAILY_LIMIT_HELP
+                  default: 0
+                  options:
+                    0: PLUGIN_ADMIN.ENABLED
+                    1: PLUGIN_ADMIN.DISABLED
+                  validate:
+                    type: bool
+
+                # Shown only while “Limit per day” is on.
                 comments_daily_max_options:
                   type: conditional
                   condition: comments_daily_unlimited != true
                   fields:
+                    comments_daily_max_options_mark:
+                      type: galinf-group
+
                     comments_daily_max:
                       type: number
+                      size: x-small
                       label: PLUGIN_GALINF.COMMENTS_DAILY_MAX
                       help: PLUGIN_GALINF.COMMENTS_DAILY_MAX_HELP
                       default: 20
@@ -539,17 +588,6 @@ form:
                         type: int
                         min: 1
                         max: 10000
-
-                comments_daily_unlimited:
-                  type: toggle
-                  label: PLUGIN_GALINF.COMMENTS_DAILY_UNLIMITED
-                  help: PLUGIN_GALINF.COMMENTS_DAILY_UNLIMITED_HELP
-                  default: 0
-                  options:
-                    1: PLUGIN_ADMIN.ENABLED
-                    0: PLUGIN_ADMIN.DISABLED
-                  validate:
-                    type: bool
 
         tab_maintenance:
           type: tab
