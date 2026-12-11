@@ -58,6 +58,44 @@ final class ImageFormats
         return ['engine' => $engine, 'types' => $types, 'thumbnails' => $thumbnails, 'browser' => self::BROWSER];
     }
 
+    /**
+     * Choices of the "Included image extensions" field (admin, General tab,
+     * `data-options@`): the formats Grav treats as images (or animated
+     * images), the other formats browsers display that Grav knows (bmp:
+     * originals served), and whatever the settings already hold, so that no
+     * saved value disappears from the field. SVG never (refused, see
+     * Settings::REFUSED_EXTENSIONS), unless already saved.
+     *
+     * Allowed as a dynamic-data provider in GalinfPlugin::onPluginsInitialized
+     * (Grav only calls the providers it was told are safe).
+     *
+     * @return array<string,string> extension => label
+     */
+    public static function options(): array
+    {
+        $config = Grav::instance()['config'];
+        $list = [];
+        foreach ((array) $config->get('media.types', []) as $ext => $params) {
+            $ext = strtolower((string) $ext);
+            $type = \is_array($params) ? (string) ($params['type'] ?? '') : '';
+            if ($ext !== 'defaults'
+                && ($type === 'image' || $type === 'animated' || \in_array($ext, self::BROWSER, true))
+                && !\in_array($ext, Settings::REFUSED_EXTENSIONS, true)) {
+                $list[] = $ext;
+            }
+        }
+        foreach ((array) $config->get('plugins.galinf.extensions', []) as $ext) {
+            $ext = \is_scalar($ext) ? strtolower(ltrim(trim((string) $ext), '.')) : '';
+            if ($ext !== '') {
+                $list[] = $ext;
+            }
+        }
+        $list = array_values(array_unique($list));
+        sort($list);
+
+        return array_combine($list, $list);
+    }
+
     /** The engine Grav really uses: Imagick when set and installed, otherwise GD. */
     private static function engine(string $adapter): string
     {

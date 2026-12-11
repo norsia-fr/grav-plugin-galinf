@@ -72,15 +72,20 @@ form:
               validate:
                 type: array
 
+            # Chosen from the image formats Grav knows on this site (see
+            # ImageFormats::options, declared safe in onPluginsInitialized).
             extensions:
-              type: array
+              type: select
+              multiple: true
               label: PLUGIN_GALINF.EXTENSIONS
               help: PLUGIN_GALINF.EXTENSIONS_HELP
-              value_only: true
-              placeholder_value: jpg
+              data-options@: '\Grav\Plugin\Galinf\ImageFormats::options'
+              validate:
+                type: array
 
-            # Note shown under the list while it holds SVG (left out of the
-            # gallery). Display only: takes no part in saving.
+            # Notes under the list for the formats that will not show as
+            # usual (see the field's file). Display only: takes no part in
+            # saving.
             extensions_note:
               type: galinf-extensions-note
 
@@ -106,6 +111,7 @@ form:
             batch_size:
               type: number
               label: PLUGIN_GALINF.BATCH_SIZE
+              append: PLUGIN_GALINF.UNIT_IMAGES
               help: PLUGIN_GALINF.BATCH_SIZE_HELP
               default: 80
               validate:
@@ -166,31 +172,38 @@ form:
               validate:
                 type: bool
 
-            toolbar_collapsed:
-              type: toggle
-              label: PLUGIN_GALINF.TOOLBAR_COLLAPSED
-              help: PLUGIN_GALINF.TOOLBAR_COLLAPSED_HELP
-              default: 0
-              options:
-                1: PLUGIN_ADMIN.ENABLED
-                0: PLUGIN_ADMIN.DISABLED
-              validate:
-                type: bool
+            # Shown only while the bar is on (live, values kept).
+            toolbar_options:
+              type: conditional
+              condition: show_sort_control
+              fields:
+                toolbar_collapsed:
+                  type: toggle
+                  label: PLUGIN_GALINF.TOOLBAR_COLLAPSED
+                  help: PLUGIN_GALINF.TOOLBAR_COLLAPSED_HELP
+                  default: 0
+                  options:
+                    1: PLUGIN_ADMIN.ENABLED
+                    0: PLUGIN_ADMIN.DISABLED
+                  validate:
+                    type: bool
 
-            toolbar_sticky_offset:
-              type: number
-              label: PLUGIN_GALINF.TOOLBAR_STICKY_OFFSET
-              help: PLUGIN_GALINF.TOOLBAR_STICKY_OFFSET_HELP
-              default: 0
-              append: px
-              validate:
-                type: int
-                min: 0
-                max: 400
+                toolbar_sticky_offset:
+                  type: number
+                  label: PLUGIN_GALINF.TOOLBAR_STICKY_OFFSET
+                  help: PLUGIN_GALINF.TOOLBAR_STICKY_OFFSET_HELP
+                  default: 0
+                  append: px
+                  validate:
+                    type: int
+                    min: 0
+                    max: 400
 
             target_row_height:
               type: number
               label: PLUGIN_GALINF.TARGET_ROW_HEIGHT
+              help: PLUGIN_GALINF.TARGET_ROW_HEIGHT_HELP
+              append: px
               default: 220
               validate:
                 type: int
@@ -200,6 +213,8 @@ form:
             gap:
               type: number
               label: PLUGIN_GALINF.GAP
+              help: PLUGIN_GALINF.GAP_HELP
+              append: px
               default: 6
               validate:
                 type: int
@@ -214,6 +229,7 @@ form:
             thumb_width:
               type: number
               label: PLUGIN_GALINF.THUMB_WIDTH
+              append: px
               help: PLUGIN_GALINF.THUMB_WIDTH_HELP
               default: 500
               validate:
@@ -267,6 +283,7 @@ form:
             preload_margin:
               type: number
               label: PLUGIN_GALINF.PRELOAD_MARGIN
+              append: px
               help: PLUGIN_GALINF.PRELOAD_MARGIN_HELP
               default: 500
               validate:
@@ -277,6 +294,7 @@ form:
             metadata_lookahead:
               type: number
               label: PLUGIN_GALINF.METADATA_LOOKAHEAD
+              append: PLUGIN_GALINF.UNIT_IMAGES_AHEAD
               help: PLUGIN_GALINF.METADATA_LOOKAHEAD_HELP
               default: 800
               validate:
@@ -313,49 +331,59 @@ form:
               validate:
                 type: bool
 
-            sidebar_show_meta:
-              type: toggle
-              label: PLUGIN_GALINF.SIDEBAR_SHOW_META
-              help: PLUGIN_GALINF.SIDEBAR_SHOW_META_HELP
-              default: 1
-              options:
-                1: PLUGIN_ADMIN.ENABLED
-                0: PLUGIN_ADMIN.DISABLED
-              validate:
-                type: bool
+            # Shown only while the info panel is on (live, values kept).
+            sidebar_options:
+              type: conditional
+              condition: show_info_sidebar
+              fields:
+                sidebar_show_meta:
+                  type: toggle
+                  label: PLUGIN_GALINF.SIDEBAR_SHOW_META
+                  help: PLUGIN_GALINF.SIDEBAR_SHOW_META_HELP
+                  default: 1
+                  options:
+                    1: PLUGIN_ADMIN.ENABLED
+                    0: PLUGIN_ADMIN.DISABLED
+                  validate:
+                    type: bool
 
-            sidebar_show_exif:
-              type: toggle
-              label: PLUGIN_GALINF.SIDEBAR_SHOW_EXIF
-              help: PLUGIN_GALINF.SIDEBAR_SHOW_EXIF_HELP
-              default: 0
-              options:
-                1: PLUGIN_ADMIN.ENABLED
-                0: PLUGIN_ADMIN.DISABLED
-              validate:
-                type: bool
+                sidebar_show_exif:
+                  type: toggle
+                  label: PLUGIN_GALINF.SIDEBAR_SHOW_EXIF
+                  help: PLUGIN_GALINF.SIDEBAR_SHOW_EXIF_HELP
+                  default: 0
+                  options:
+                    1: PLUGIN_ADMIN.ENABLED
+                    0: PLUGIN_ADMIN.DISABLED
+                  validate:
+                    type: bool
 
-            sidebar_default_open:
-              type: toggle
-              label: PLUGIN_GALINF.SIDEBAR_DEFAULT_OPEN
-              help: PLUGIN_GALINF.SIDEBAR_DEFAULT_OPEN_HELP
-              default: 0
-              options:
-                1: PLUGIN_ADMIN.ENABLED
-                0: PLUGIN_ADMIN.DISABLED
-              validate:
-                type: bool
+                sidebar_default_open:
+                  type: toggle
+                  label: PLUGIN_GALINF.SIDEBAR_DEFAULT_OPEN
+                  help: PLUGIN_GALINF.SIDEBAR_DEFAULT_OPEN_HELP
+                  default: 0
+                  options:
+                    1: PLUGIN_ADMIN.ENABLED
+                    0: PLUGIN_ADMIN.DISABLED
+                  validate:
+                    type: bool
 
-            strip_default_open:
-              type: toggle
-              label: PLUGIN_GALINF.STRIP_DEFAULT_OPEN
-              help: PLUGIN_GALINF.STRIP_DEFAULT_OPEN_HELP
-              default: 1
-              options:
-                1: PLUGIN_ADMIN.ENABLED
-                0: PLUGIN_ADMIN.DISABLED
-              validate:
-                type: bool
+            # Shown only while the strip button is on (live, values kept).
+            strip_options:
+              type: conditional
+              condition: btn_strip
+              fields:
+                strip_default_open:
+                  type: toggle
+                  label: PLUGIN_GALINF.STRIP_DEFAULT_OPEN
+                  help: PLUGIN_GALINF.STRIP_DEFAULT_OPEN_HELP
+                  default: 1
+                  options:
+                    1: PLUGIN_ADMIN.ENABLED
+                    0: PLUGIN_ADMIN.DISABLED
+                  validate:
+                    type: bool
 
             section_buttons:
               type: section
@@ -427,90 +455,101 @@ form:
               validate:
                 type: bool
 
-            comments_moderation:
-              type: toggle
-              label: PLUGIN_GALINF.COMMENTS_MODERATION
-              help: PLUGIN_GALINF.COMMENTS_MODERATION_HELP
-              default: 0
-              options:
-                1: PLUGIN_ADMIN.ENABLED
-                0: PLUGIN_ADMIN.DISABLED
-              validate:
-                type: bool
+            # Shown only while comments are enabled (live, values kept).
+            comments_options:
+              type: conditional
+              condition: comments_enabled
+              fields:
+                comments_moderation:
+                  type: toggle
+                  label: PLUGIN_GALINF.COMMENTS_MODERATION
+                  help: PLUGIN_GALINF.COMMENTS_MODERATION_HELP
+                  default: 0
+                  options:
+                    1: PLUGIN_ADMIN.ENABLED
+                    0: PLUGIN_ADMIN.DISABLED
+                  validate:
+                    type: bool
 
-            comments_who:
-              type: select
-              label: PLUGIN_GALINF.COMMENTS_WHO
-              default: anonymous
-              options:
-                anonymous: PLUGIN_GALINF.COMMENTS_WHO_ANONYMOUS
-                members: PLUGIN_GALINF.COMMENTS_WHO_MEMBERS
-                admins: PLUGIN_GALINF.COMMENTS_WHO_ADMINS
+                comments_who:
+                  type: select
+                  label: PLUGIN_GALINF.COMMENTS_WHO
+                  default: anonymous
+                  options:
+                    anonymous: PLUGIN_GALINF.COMMENTS_WHO_ANONYMOUS
+                    members: PLUGIN_GALINF.COMMENTS_WHO_MEMBERS
+                    admins: PLUGIN_GALINF.COMMENTS_WHO_ADMINS
 
-            comments_require_name:
-              type: toggle
-              label: PLUGIN_GALINF.COMMENTS_REQUIRE_NAME
-              help: PLUGIN_GALINF.COMMENTS_REQUIRE_NAME_HELP
-              default: 0
-              options:
-                1: PLUGIN_ADMIN.ENABLED
-                0: PLUGIN_ADMIN.DISABLED
-              validate:
-                type: bool
+                comments_require_name:
+                  type: toggle
+                  label: PLUGIN_GALINF.COMMENTS_REQUIRE_NAME
+                  help: PLUGIN_GALINF.COMMENTS_REQUIRE_NAME_HELP
+                  default: 0
+                  options:
+                    1: PLUGIN_ADMIN.ENABLED
+                    0: PLUGIN_ADMIN.DISABLED
+                  validate:
+                    type: bool
 
-            comments_max_length:
-              type: number
-              label: PLUGIN_GALINF.COMMENTS_MAX_LENGTH
-              help: PLUGIN_GALINF.COMMENTS_MAX_LENGTH_HELP
-              default: 300
-              validate:
-                type: int
-                min: 50
-                max: 1000
+                comments_max_length:
+                  type: number
+                  label: PLUGIN_GALINF.COMMENTS_MAX_LENGTH
+                  append: PLUGIN_GALINF.UNIT_CHARS
+                  help: PLUGIN_GALINF.COMMENTS_MAX_LENGTH_HELP
+                  default: 300
+                  validate:
+                    type: int
+                    min: 50
+                    max: 1000
 
-            comments_counter_always:
-              type: toggle
-              label: PLUGIN_GALINF.COMMENTS_COUNTER_ALWAYS
-              help: PLUGIN_GALINF.COMMENTS_COUNTER_ALWAYS_HELP
-              default: 0
-              options:
-                1: PLUGIN_ADMIN.ENABLED
-                0: PLUGIN_ADMIN.DISABLED
-              validate:
-                type: bool
+                comments_counter_always:
+                  type: toggle
+                  label: PLUGIN_GALINF.COMMENTS_COUNTER_ALWAYS
+                  help: PLUGIN_GALINF.COMMENTS_COUNTER_ALWAYS_HELP
+                  default: 0
+                  options:
+                    1: PLUGIN_ADMIN.ENABLED
+                    0: PLUGIN_ADMIN.DISABLED
+                  validate:
+                    type: bool
 
-            comments_captcha:
-              type: select
-              label: PLUGIN_GALINF.COMMENTS_CAPTCHA
-              help: PLUGIN_GALINF.COMMENTS_CAPTCHA_HELP
-              default: galinf
-              options:
-                galinf: PLUGIN_GALINF.COMMENTS_CAPTCHA_GALINF
-                cap: PLUGIN_GALINF.COMMENTS_CAPTCHA_CAP
-                turnstile: PLUGIN_GALINF.COMMENTS_CAPTCHA_TURNSTILE
-                recaptcha: PLUGIN_GALINF.COMMENTS_CAPTCHA_RECAPTCHA
-                none: PLUGIN_GALINF.COMMENTS_CAPTCHA_NONE
+                comments_captcha:
+                  type: select
+                  label: PLUGIN_GALINF.COMMENTS_CAPTCHA
+                  help: PLUGIN_GALINF.COMMENTS_CAPTCHA_HELP
+                  default: galinf
+                  options:
+                    galinf: PLUGIN_GALINF.COMMENTS_CAPTCHA_GALINF
+                    cap: PLUGIN_GALINF.COMMENTS_CAPTCHA_CAP
+                    turnstile: PLUGIN_GALINF.COMMENTS_CAPTCHA_TURNSTILE
+                    recaptcha: PLUGIN_GALINF.COMMENTS_CAPTCHA_RECAPTCHA
+                    none: PLUGIN_GALINF.COMMENTS_CAPTCHA_NONE
 
-            comments_daily_max:
-              type: number
-              label: PLUGIN_GALINF.COMMENTS_DAILY_MAX
-              help: PLUGIN_GALINF.COMMENTS_DAILY_MAX_HELP
-              default: 20
-              validate:
-                type: int
-                min: 1
-                max: 10000
+                # Hidden while “no daily limit” is on.
+                comments_daily_max_options:
+                  type: conditional
+                  condition: comments_daily_unlimited != true
+                  fields:
+                    comments_daily_max:
+                      type: number
+                      label: PLUGIN_GALINF.COMMENTS_DAILY_MAX
+                      help: PLUGIN_GALINF.COMMENTS_DAILY_MAX_HELP
+                      default: 20
+                      validate:
+                        type: int
+                        min: 1
+                        max: 10000
 
-            comments_daily_unlimited:
-              type: toggle
-              label: PLUGIN_GALINF.COMMENTS_DAILY_UNLIMITED
-              help: PLUGIN_GALINF.COMMENTS_DAILY_UNLIMITED_HELP
-              default: 0
-              options:
-                1: PLUGIN_ADMIN.ENABLED
-                0: PLUGIN_ADMIN.DISABLED
-              validate:
-                type: bool
+                comments_daily_unlimited:
+                  type: toggle
+                  label: PLUGIN_GALINF.COMMENTS_DAILY_UNLIMITED
+                  help: PLUGIN_GALINF.COMMENTS_DAILY_UNLIMITED_HELP
+                  default: 0
+                  options:
+                    1: PLUGIN_ADMIN.ENABLED
+                    0: PLUGIN_ADMIN.DISABLED
+                  validate:
+                    type: bool
 
         tab_maintenance:
           type: tab

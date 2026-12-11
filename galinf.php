@@ -276,6 +276,10 @@ class GalinfPlugin extends Plugin
 
     public function onPluginsInitialized(): void
     {
+        // Choices of the "Included image extensions" field (`data-options@`
+        // in blueprints.yaml): Grav only calls the providers declared safe.
+        \Grav\Common\Data\Blueprint::addAllowedDynamicCallable('\\Grav\\Plugin\\Galinf\\ImageFormats::options');
+
         // Public feed: the dedicated route is intercepted as early as
         // possible, outside the API auth stack, for the shortest path
         // (spec §6).
