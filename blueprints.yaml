@@ -600,20 +600,48 @@ form:
           type: tab
           title: PLUGIN_GALINF.MAINTENANCE
           fields:
-            section_maintenance:
+            # The galinf-reindex field is placed once per section: its name
+            # says which part it shows (figures, routine upkeep, rebuilds).
+            # Fields without a label: they take the section's whole width.
+            section_index:
               type: section
-              title: PLUGIN_GALINF.MAINTENANCE
+              title: PLUGIN_GALINF.SECTION_INDEX
               underline: true
 
-            reindex_action:
+            maintenance_stats:
               type: galinf-reindex
-              label: PLUGIN_GALINF.REINDEX_ACTION
-              help: PLUGIN_GALINF.REINDEX_ACTION_HELP
+
+            section_routine:
+              type: section
+              title: PLUGIN_GALINF.MAINT.GROUP_ROUTINE
+              underline: true
+
+            maintenance_intro:
+              type: display
+              content: PLUGIN_GALINF.MAINTENANCE_INTRO
+
+            maintenance_routine:
+              type: galinf-reindex
+
+            section_rebuild:
+              type: section
+              title: PLUGIN_GALINF.MAINT.GROUP_REBUILD
+              underline: true
+
+            maintenance_rebuild:
+              type: galinf-reindex
+
+            section_uninstall:
+              type: section
+              title: PLUGIN_GALINF.SECTION_UNINSTALL
+              underline: true
+
+            uninstall_intro:
+              type: display
+              content: PLUGIN_GALINF.UNINSTALL_INTRO
 
             uninstall_action:
               type: galinf-uninstall
-              label: PLUGIN_GALINF.UNINSTALL_ACTION
-              help: PLUGIN_GALINF.UNINSTALL_ACTION_HELP
 
         tab_info:
           type: tab

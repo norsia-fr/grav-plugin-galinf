@@ -147,10 +147,11 @@ ICU:
 
     MAINTENANCE: "Maintenance"
     TAB_INFO: "Info"
-    REINDEX_ACTION: "Gallery index"
-    REINDEX_ACTION_HELP: "Upkeep of the index and thumbnails. The index updates itself when an article is saved or an image is added from the admin: these actions are for after an import outside the admin, a settings change, or to tidy up. (Thumbnails are persistent: a Grav update or a “Clear all” of the cache does not destroy them.)"
-    UNINSTALL_ACTION: "Uninstall"
-    UNINSTALL_ACTION_HELP: "Removing the plugin does not delete what it created on the server, so that reinstalling loses nothing. To get back to a clean site, delete its data here just before uninstalling it."
+    SECTION_INDEX: "Gallery index"
+    # Section intros (`display` fields): width capped for a readable line length.
+    MAINTENANCE_INTRO: '<p style="max-width:75ch;margin:0">Upkeep of the index and thumbnails. The index updates itself when an article is saved or an image is added from the admin: these actions are for after an import outside the admin, a settings change, or to tidy up. (Thumbnails are persistent: a Grav update or a “Clear all” of the cache does not destroy them.)</p>'
+    SECTION_UNINSTALL: "Uninstall"
+    UNINSTALL_INTRO: '<p style="max-width:75ch;margin:0">Removing the plugin does not delete what it created on the server, so that reinstalling loses nothing. To get back to a clean site, delete its data here just before uninstalling it.</p>'
 
     # ------------------------------------------- Maintenance tab (custom fields)
     # Read by the Admin Next web components through window.__GRAV_I18N.t(),

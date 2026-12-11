@@ -147,10 +147,11 @@ ICU:
 
     MAINTENANCE: "Maintenance"
     TAB_INFO: "Infos"
-    REINDEX_ACTION: "Index de la galerie"
-    REINDEX_ACTION_HELP: "Entretien de l'index et des vignettes. L'index se met à jour tout seul quand un article est enregistré ou qu'une image est ajoutée depuis l'admin : ces actions servent après un import hors-admin, un changement de réglage, ou pour faire le ménage. (Les vignettes sont persistantes : une mise à jour de Grav ou un « Tout vider » du cache ne les détruit pas.)"
-    UNINSTALL_ACTION: "Désinstallation"
-    UNINSTALL_ACTION_HELP: "Retirer le plugin ne supprime pas ce qu'il a créé sur le serveur, pour qu'une réinstallation ne fasse rien perdre. Pour repartir d'un site propre, supprimez ses données ici juste avant de le désinstaller."
+    SECTION_INDEX: "Index de la galerie"
+    # Section intros (`display` fields): width capped for a readable line length.
+    MAINTENANCE_INTRO: '<p style="max-width:75ch;margin:0">Entretien de l''index et des vignettes. L''index se met à jour tout seul quand un article est enregistré ou qu''une image est ajoutée depuis l''admin : ces actions servent après un import hors-admin, un changement de réglage, ou pour faire le ménage. (Les vignettes sont persistantes : une mise à jour de Grav ou un « Tout vider » du cache ne les détruit pas.)</p>'
+    SECTION_UNINSTALL: "Désinstallation"
+    UNINSTALL_INTRO: '<p style="max-width:75ch;margin:0">Retirer le plugin ne supprime pas ce qu''il a créé sur le serveur, pour qu''une réinstallation ne fasse rien perdre. Pour repartir d''un site propre, supprimez ses données ici juste avant de le désinstaller.</p>'
 
     # ------------------------------------------- Maintenance tab (custom fields)
     # Read by the Admin Next web components through window.__GRAV_I18N.t(),

@@ -1,15 +1,16 @@
 /**
  * Galinf — custom field of the "Maintenance" block.
  *
- * Shows the index stats then a list of actions (reindexes, purge). Reindexes
+ * Shows the index stats and a list of actions (reindexes, purge). Reindexes
  * go through POST /galinf/reindex-batch: short chained batches, with
  * progress and the option to stop. Action field without a value: it takes
  * no part in saving the form.
  *
- * Deleting the data before uninstalling is a separate field
- * (galinf-uninstall.js), at the same level in the Maintenance section.
+ * Placed three times in the Maintenance tab, one per section (see
+ * PART_OF_NAME). Deleting the data before uninstalling is a separate field
+ * (galinf-uninstall.js), in its own section.
  *
- * Under this block, a box lists the images left without a thumbnail, each
+ * Under the figures, a box lists the images left without a thumbnail, each
  * with why (beyond system.images.max_pixels, too heavy for PHP's memory,
  * abnormal JPEG, unknown). Those the server can shrink are offered for it
  * (POST /galinf/shrink, one image per request): the original is replaced.
@@ -45,8 +46,8 @@ const icon = (id) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none
 // Grouping for display: everyday upkeep on one side, rebuilds (long or
 // destructive) on the other.
 const GROUPS = [
-    { title: 'GROUP_ROUTINE', ids: ['all', 'index', 'missing', 'purge', 'orphans', 'shuffle'] },
-    { title: 'GROUP_REBUILD', ids: ['force', 'scratch'] },
+    { part: 'routine', title: 'GROUP_ROUTINE', ids: ['all', 'index', 'missing', 'purge', 'orphans', 'shuffle'] },
+    { part: 'rebuild', title: 'GROUP_REBUILD', ids: ['force', 'scratch'] },
 ];
 
 // Visual signal of an action (`kind`):
@@ -76,19 +77,80 @@ const ACTIONS = [
 ];
 const actText = (a, suffix = '') => T('ACT_' + a.id.toUpperCase() + suffix);
 
+// The Maintenance tab places this field three times, one per section; its
+// name says which part it shows: maintenance_stats (figures and notices),
+// maintenance_routine and maintenance_rebuild (their actions). Another name
+// shows everything. The three share one state (module level): an operation
+// started in one section disables the buttons of the others, and the figures
+// follow what was done.
+const PART_OF_NAME = { maintenance_stats: 'stats', maintenance_routine: 'routine', maintenance_rebuild: 'rebuild' };
+const partOf = (action) => GROUPS.find((g) => g.ids.includes(action.id))?.part;
+
+const S = {
+    stats: null,
+    noSqlite: false,   // PHP without SQLite3 (stats)
+    busy: false,
+    sel: new Set(),      // ticked image_path values
+    errors: new Map(),   // image_path → failure message
+    shrink: null,        // { done, total, current } during a shrink
+    result: null,        // { kind: 'ok'|'stopped'|'error', title, text, part } — stays displayed until "Close"
+    job: null,           // { title, done, total, images, thumbs, route, stop, phase, part }
+};
+const VIEWS = new Set();
+const renderAll = () => VIEWS.forEach((v) => v._render());
+
+// The neighboring "Uninstall" field just deleted the data: the display is
+// reset WITHOUT querying the server (the stats request would immediately
+// recreate an empty database).
+window.addEventListener('galinf-data-removed', () => {
+    S.stats = { total: 0, last_indexed_at: null, missing_thumbs: null, last_runs: {},
+                orphan_comments: S.stats?.orphan_comments };
+    S.result = null;
+    renderAll();
+});
+
+// ─── API ──────────────────────────────────────────
+const apiUrl = (path) => (window.__GRAV_API_SERVER_URL || '') + (window.__GRAV_API_PREFIX || '/api/v1') + path;
+async function api(method, path, body) {
+    const headers = {};
+    const token = window.__GRAV_API_TOKEN;
+    if (token) headers['X-API-Token'] = token;   // not Authorization: Bearer (FastCGI)
+    if (body) headers['Content-Type'] = 'application/json';
+    const opts = { method, headers };
+    if (body) opts.body = JSON.stringify(body);
+    const resp = await fetch(apiUrl(path), opts);
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const json = await resp.json();
+    return json.data || json;
+}
+
+async function loadStats() {
+    try {
+        S.stats = await api('GET', '/galinf/stats');
+        // PHP without SQLite3: nothing can be read or run (notice).
+        S.noSqlite = !!S.stats?.sqlite_missing;
+        if (S.noSqlite) {
+            S.stats = null;
+            renderAll();
+            return;
+        }
+        // The stats only carry the first 20: multiple selection needs the
+        // full list.
+        const m = S.stats?.missing_thumbs;
+        if (m && (m.listed ?? 0) > (m.items || []).length) {
+            S.stats.missing_thumbs = await api('GET', '/galinf/missing-thumbs');
+        }
+    } catch (e) {
+        S.stats = null;
+    }
+    renderAll();
+}
+
 class GalinfReindexField extends HTMLElement {
     constructor() {
         super();
         this._field = null;
         this._value = null;
-        this._stats = null;
-        this._noSqlite = false;   // PHP without SQLite3 (stats)
-        this._busy = false;
-        this._sel = new Set();      // ticked image_path values
-        this._errors = new Map();   // image_path → failure message
-        this._shrink = null;        // { done, total, current } during a shrink
-        this._result = null;        // { kind: 'ok'|'stopped'|'error', title, text } — stays displayed until "Close"
-        this._job = null;           // { title, done, total, images, thumbs, route, stop, phase }
         this.attachShadow({ mode: 'open' });
     }
 
@@ -97,75 +159,30 @@ class GalinfReindexField extends HTMLElement {
     set value(v) { this._value = v; }   // action field: value ignored
     get value() { return this._value; }
 
+    get _part() {
+        return PART_OF_NAME[String(this._field?.name ?? '').split('.').pop()] || 'all';
+    }
+    _shows(part) { return this._part === 'all' || this._part === part; }
+
     connectedCallback() {
+        VIEWS.add(this);
         this._render();
-        this._loadStats();
-        // The neighboring "Uninstall" field just deleted the data: the
-        // display is reset WITHOUT querying the server (the stats request
-        // would immediately recreate an empty database).
-        this._onRemoved = () => {
-            this._stats = { total: 0, last_indexed_at: null, missing_thumbs: null, last_runs: {},
-                            orphan_comments: this._stats?.orphan_comments };
-            this._result = null;
-            this._render();
-        };
-        window.addEventListener('galinf-data-removed', this._onRemoved);
+        // First of the three on the tab's opening: fresh figures (not during
+        // an operation, which reloads them when it ends).
+        if (VIEWS.size === 1 && !S.busy && !S.shrink) loadStats();
         // Admin language changed without a reload: render again.
         this._unsubLocale = I18N()?.subscribe?.(() => this._render());
     }
 
     disconnectedCallback() {
-        window.removeEventListener('galinf-data-removed', this._onRemoved);
+        VIEWS.delete(this);
         this._unsubLocale?.();
-    }
-
-    // ─── API ──────────────────────────────────────────
-    _apiUrl(path) {
-        return (window.__GRAV_API_SERVER_URL || '') +
-               (window.__GRAV_API_PREFIX || '/api/v1') + path;
-    }
-    _headers(json = false) {
-        const h = {};
-        const token = window.__GRAV_API_TOKEN;
-        if (token) h['X-API-Token'] = token;   // not Authorization: Bearer (FastCGI)
-        if (json) h['Content-Type'] = 'application/json';
-        return h;
-    }
-    async _api(method, path, body) {
-        const opts = { method, headers: this._headers(!!body) };
-        if (body) opts.body = JSON.stringify(body);
-        const resp = await fetch(this._apiUrl(path), opts);
-        if (!resp.ok) throw new Error('HTTP ' + resp.status);
-        const json = await resp.json();
-        return json.data || json;
-    }
-
-    async _loadStats() {
-        try {
-            this._stats = await this._api('GET', '/galinf/stats');
-            // PHP without SQLite3: nothing can be read or run (notice).
-            this._noSqlite = !!this._stats?.sqlite_missing;
-            if (this._noSqlite) {
-                this._stats = null;
-                this._render();
-                return;
-            }
-            // The stats only carry the first 20: multiple selection needs
-            // the full list.
-            const m = this._stats?.missing_thumbs;
-            if (m && (m.listed ?? 0) > (m.items || []).length) {
-                this._stats.missing_thumbs = await this._api('GET', '/galinf/missing-thumbs');
-            }
-        } catch (e) {
-            this._stats = null;
-        }
-        this._render();
     }
 
     // Shrinks the given images in place, one per request.
     async _shrinkPaths(paths) {
-        if (this._busy || this._shrink || !paths.length) return;
-        const m = this._stats.missing_thumbs;
+        if (S.busy || S.shrink || !paths.length) return;
+        const m = S.stats.missing_thumbs;
         const ok = await (window.__GRAV_DIALOGS?.confirm({
             title: T('SHRINK_CONFIRM_TITLE', { n: paths.length }),
             message: T('SHRINK_CONFIRM_TEXT'),
@@ -174,20 +191,20 @@ class GalinfReindexField extends HTMLElement {
         }) ?? Promise.resolve(false));
         if (!ok) return;
 
-        this._result = null;
-        this._shrink = { done: 0, total: paths.length, current: null };
-        this._render();
+        S.result = null;
+        S.shrink = { done: 0, total: paths.length, current: null };
+        renderAll();
         let success = 0;
         for (const path of paths) {
             const started = Date.now();
-            this._shrink.current = path;
-            this._render();
+            S.shrink.current = path;
+            renderAll();
             try {
-                const res = await this._api('POST', '/galinf/shrink', { image_path: path });
+                const res = await api('POST', '/galinf/shrink', { image_path: path });
                 if (res.ok && res.thumb) {
                     success++;
-                    this._errors.delete(path);
-                    this._sel.delete(path);
+                    S.errors.delete(path);
+                    S.sel.delete(path);
                     const done = m.items.find((i) => i.image_path === path);
                     m.items = m.items.filter((i) => i.image_path !== path);
                     m.count = Math.max(0, m.count - 1);
@@ -195,28 +212,29 @@ class GalinfReindexField extends HTMLElement {
                     if (done && m.by_issue?.[done.issue]) m.by_issue[done.issue]--;
                     if (done?.issue === 'pixels') m.over_limit = Math.max(0, m.over_limit - 1);
                 } else {
-                    this._errors.set(path, res.ok ? T('SHRINK_NO_THUMB') : this._shrinkError(res));
+                    S.errors.set(path, res.ok ? T('SHRINK_NO_THUMB') : this._shrinkError(res));
                 }
             } catch (e) {
-                this._errors.set(path, e.message);
+                S.errors.set(path, e.message);
             }
-            this._shrink.done++;
-            this._render();
+            S.shrink.done++;
+            renderAll();
             // Never more than ~3 requests/s to the same URI (server anti-DoS),
             // including when failures come back instantly.
             const wait = 350 - (Date.now() - started);
             if (wait > 0) await new Promise((r) => setTimeout(r, wait));
         }
-        this._shrink = null;
+        S.shrink = null;
 
         const failed = paths.length - success;
-        this._result = {
+        S.result = {
             kind: failed ? 'error' : 'ok',
             title: T(failed ? 'SHRINK_DONE_FAILED' : 'SHRINK_DONE'),
             text: T(failed ? 'SHRINK_DONE_TEXT_FAILED' : 'SHRINK_DONE_TEXT',
                     { ok: success, total: paths.length, failed }),
+            part: 'stats',
         };
-        this._render();
+        renderAll();
     }
 
     // Server refusal: its code (e.g. 'not_writable') gives the
@@ -237,7 +255,7 @@ class GalinfReindexField extends HTMLElement {
     // Runs a block action: batched reindex, then purge if any. One operation
     // at a time.
     async _run(action) {
-        if (this._busy || this._shrink) return;
+        if (S.busy || S.shrink) return;
         if (action.confirm) {
             const ok = await (window.__GRAV_DIALOGS?.confirm({
                 title: T('CONFIRM_TITLE', { action: actText(action) }),
@@ -250,12 +268,12 @@ class GalinfReindexField extends HTMLElement {
             if (!ok) return;
         }
 
-        this._busy = true;
-        this._result = null;
-        this._job = { title: actText(action), done: 0, total: 0, images: 0, thumbs: 0, route: '',
+        S.busy = true;
+        S.result = null;
+        S.job = { title: actText(action), done: 0, total: 0, images: 0, thumbs: 0, route: '',
                       stop: false, phase: action.mode ? 'index' : (action.orphans || action.shuffle ? 'single' : 'purge'),
-                      started: Date.now() };
-        this._render();
+                      started: Date.now(), part: partOf(action) };
+        renderAll();
 
         const parts = [];
         try {
@@ -264,72 +282,74 @@ class GalinfReindexField extends HTMLElement {
                 let res;
                 do {
                     const started = Date.now();
-                    res = await this._api('POST', '/galinf/reindex-batch',
+                    res = await api('POST', '/galinf/reindex-batch',
                         { mode: action.mode, offset, action: action.id });
                     offset = res.offset;
-                    Object.assign(this._job, { done: res.offset, total: res.total, route: res.route });
-                    this._job.images += res.images;
-                    this._job.thumbs += res.thumbs_created;
-                    this._render();
+                    Object.assign(S.job, { done: res.offset, total: res.total, route: res.route });
+                    S.job.images += res.images;
+                    S.job.thumbs += res.thumbs_created;
+                    renderAll();
                     // Never more than ~3 requests/s to the same URI (server anti-DoS).
                     const wait = 350 - (Date.now() - started);
                     if (!res.done && wait > 0) await new Promise((r) => setTimeout(r, wait));
-                } while (!res.done && !this._job.stop);
+                } while (!res.done && !S.job.stop);
 
-                parts.push(T('PART_ARTICLES', { articles: this._job.done, images: this._job.images }));
-                if (this._job.thumbs) parts.push(T('PART_THUMBS', { n: this._job.thumbs }));
+                parts.push(T('PART_ARTICLES', { articles: S.job.done, images: S.job.images }));
+                if (S.job.thumbs) parts.push(T('PART_THUMBS', { n: S.job.thumbs }));
                 if (res.pruned) parts.push(T('PART_PRUNED', { n: res.pruned }));
             }
-            if (action.purge && !this._job.stop) {
+            if (action.purge && !S.job.stop) {
                 // Batched purge as well (server side: one thumbnail folder
                 // after another, ~2 s per call), resumed from `cursor`.
-                Object.assign(this._job, { phase: 'purge', done: 0, total: 0, deleted: 0, freed: 0,
+                Object.assign(S.job, { phase: 'purge', done: 0, total: 0, deleted: 0, freed: 0,
                                            purgeStarted: Date.now() });
-                this._render();
+                renderAll();
                 let cursor = '';
                 let p;
                 do {
                     const started = Date.now();
-                    p = await this._api('POST', '/galinf/purge-thumbs', { cursor });
+                    p = await api('POST', '/galinf/purge-thumbs', { cursor });
                     cursor = p.cursor;
-                    Object.assign(this._job, { done: p.processed, total: p.total, deleted: p.deleted, freed: p.freed });
-                    this._render();
+                    Object.assign(S.job, { done: p.processed, total: p.total, deleted: p.deleted, freed: p.freed });
+                    renderAll();
                     // Never more than ~3 requests/s to the same URI (server anti-DoS).
                     const wait = 350 - (Date.now() - started);
                     if (!p.done && wait > 0) await new Promise((r) => setTimeout(r, wait));
-                } while (!p.done && !this._job.stop);
+                } while (!p.done && !S.job.stop);
                 parts.push(T('PART_PURGED', { n: p.deleted, size: this._humanSize(p.freed) }));
             }
             if (action.shuffle) {
-                const r = await this._api('POST', '/galinf/shuffle', {});
+                const r = await api('POST', '/galinf/shuffle', {});
                 parts.push(T('PART_SHUFFLED', { n: r.images }));
             }
             if (action.orphans) {
-                const o = await this._api('POST', '/galinf/purge-orphan-comments', {});
+                const o = await api('POST', '/galinf/purge-orphan-comments', {});
                 parts.push(T('PART_ORPHANS', { pages: o.pages, images: o.images }));
             }
-            const stopped = this._job.stop;
-            parts.push(T('PART_DURATION', { duration: this._duration((Date.now() - this._job.started) / 1000) }));
-            this._result = {
+            const stopped = S.job.stop;
+            parts.push(T('PART_DURATION', { duration: this._duration((Date.now() - S.job.started) / 1000) }));
+            S.result = {
                 kind: stopped ? 'stopped' : 'ok',
                 title: T(stopped ? 'RESULT_STOPPED' : 'RESULT_DONE', { action: actText(action) }),
                 text: parts.join(T('SEP')) + '.' + (stopped ? ' ' + T('RESULT_STOPPED_HINT') : ''),
+                part: partOf(action),
             };
         } catch (e) {
-            this._result = { kind: 'error', title: T('RESULT_FAILED', { action: actText(action) }), text: e.message + '.' };
+            S.result = { kind: 'error', title: T('RESULT_FAILED', { action: actText(action) }), text: e.message + '.',
+                         part: partOf(action) };
         } finally {
-            this._busy = false;
-            this._job = null;
-            this._sel.clear();
-            this._errors.clear();
-            await this._loadStats();
+            S.busy = false;
+            S.job = null;
+            S.sel.clear();
+            S.errors.clear();
+            await loadStats();
         }
     }
 
     // Orphan comments reported by the stats: of vanished pages, of vanished
     // images, and their total.
     _orphans() {
-        const o = this._stats?.orphan_comments || {};
+        const o = S.stats?.orphan_comments || {};
         const pages = Number(o.pages) || 0, images = Number(o.images) || 0;
         return { pages, images, total: pages + images };
     }
@@ -345,8 +365,8 @@ class GalinfReindexField extends HTMLElement {
     // duration, volumes), logged by the server. Never run → estimate on a
     // Raspberry Pi 5, announced as such.
     _lastRunLine(action) {
-        if (!this._stats) return '';
-        const run = (this._stats.last_runs || {})[action.id];
+        if (!S.stats) return '';
+        const run = (S.stats.last_runs || {})[action.id];
         if (action.orphans) {
             // What there is to delete now, then the last run if any.
             const o = this._orphans();
@@ -356,7 +376,7 @@ class GalinfReindexField extends HTMLElement {
                                               what: T('LAST_RUN_ORPHANS', { n: run.deleted }) })
                 : now;
         }
-        if (action.shuffle && this._stats.random_mode === 'live') {
+        if (action.shuffle && S.stats.random_mode === 'live') {
             return T('SHUFFLE_LIVE_NOTE');
         }
         if (action.shuffle) {
@@ -380,8 +400,8 @@ class GalinfReindexField extends HTMLElement {
     // Report of the last operation: stays displayed until "Close" or until
     // another action is started.
     _resultHtml() {
-        const r = this._result;
-        if (!r || this._job || this._shrink) return '';
+        const r = S.result;
+        if (!r || S.job || S.shrink || !this._shows(r.part)) return '';
         return `
             <div class="notice result ${({ ok: 'ok', stopped: 'warn', error: 'bad' })[r.kind] || 'info'}" role="status">
                 <strong class="title">${this._esc(r.title)}</strong>
@@ -391,8 +411,8 @@ class GalinfReindexField extends HTMLElement {
     }
 
     _jobHtml() {
-        const j = this._job;
-        if (!j) return '';
+        const j = S.job;
+        if (!j || !this._shows(j.part)) return '';
         const pct = j.total ? Math.round(j.done / j.total * 100) : 0;
         if (j.phase === 'single') {
             // A single short request: no progress to show, nothing to stop.
@@ -422,7 +442,7 @@ class GalinfReindexField extends HTMLElement {
     }
 
     _actionsHtml() {
-        const off = this._busy || this._shrink || this._noSqlite ? 'disabled' : '';
+        const off = S.busy || S.shrink || S.noSqlite ? 'disabled' : '';
         const row = (a) => `
             <div class="action ${a.primary ? 'primary' : ''} ${a.kind || ''}">
                 <span class="chip">${icon(a.id)}</span>
@@ -430,11 +450,12 @@ class GalinfReindexField extends HTMLElement {
                     ? ` <b class="badge ${a.kind}">${T(KINDS[a.kind])}</b>` : ''}</strong><span>${actText(a, '_DESC')}</span>
                     <em>${this._lastRunLine(a)}</em></div>
                 <button class="act ${a.primary ? 'primary' : ''} ${a.kind || ''}"
-                    data-id="${a.id}" ${off || (a.orphans && !this._orphans().total) || (a.shuffle && this._stats?.random_mode === 'live') ? 'disabled' : ''}>${actText(a)}</button>
+                    data-id="${a.id}" ${off || (a.orphans && !this._orphans().total) || (a.shuffle && S.stats?.random_mode === 'live') ? 'disabled' : ''}>${actText(a)}</button>
             </div>`;
-        return GROUPS.map((g) => `
+        // On its own (one section per group), the section's title names it.
+        return GROUPS.filter((g) => this._shows(g.part)).map((g) => `
             <div class="group">
-                <h4>${T(g.title)}</h4>
+                ${this._part === 'all' ? `<h4>${T(g.title)}</h4>` : ''}
                 ${g.ids.map((id) => row(ACTIONS.find((a) => a.id === id))).join('')}
             </div>`).join('');
     }
@@ -442,14 +463,14 @@ class GalinfReindexField extends HTMLElement {
     // PHP without SQLite3 (an extension a system update can remove): the
     // gallery answers "temporarily unavailable", say what to do.
     _sqliteHtml() {
-        if (!this._noSqlite) return '';
+        if (!S.noSqlite) return '';
         return `<div class="notice bad" role="alert">
             <strong class="title">${T('SQLITE_MISSING_TITLE')}</strong> ${T('SQLITE_MISSING_TEXT')}</div>`;
     }
 
     // No page chosen yet (default after installing): say where to choose.
     _scopeHtml() {
-        if (!this._stats?.scope_empty) return '';
+        if (!S.stats?.scope_empty) return '';
         return `<div class="notice info" role="status">
             <strong class="title">${T('SCOPE_EMPTY_TITLE')}</strong> ${T('SCOPE_EMPTY_TEXT')}</div>`;
     }
@@ -457,7 +478,7 @@ class GalinfReindexField extends HTMLElement {
     // Comment captcha that cannot work (Form plugin missing, Turnstile keys
     // not set): visitors cannot post, say why.
     _captchaHtml() {
-        const issue = this._stats?.captcha_issue;
+        const issue = S.stats?.captcha_issue;
         if (!issue) return '';
         return `<div class="notice bad" role="status">
             <strong class="title">${T('CAPTCHA_ISSUE_TITLE')}</strong> ${T('CAPTCHA_ISSUE_' + String(issue).toUpperCase())}</div>`;
@@ -466,7 +487,7 @@ class GalinfReindexField extends HTMLElement {
     // Route options refused (written by hand or through the API): the
     // default is used instead, say which ones.
     _routeHtml() {
-        const keys = this._stats?.route_issues || [];
+        const keys = S.stats?.route_issues || [];
         if (!keys.length) return '';
         return `<div class="notice warn" role="status">
             <strong class="title">${T('ROUTE_ISSUE_TITLE')}</strong> ${T('ROUTE_ISSUE_TEXT', { keys: keys.map((k) => this._esc(k)).join(', ') })}
@@ -479,7 +500,7 @@ class GalinfReindexField extends HTMLElement {
     // for), then one numbered line per name with a link to its article's
     // editor.
     _selectionHtml() {
-        const sel = this._stats?.selection_missing;
+        const sel = S.stats?.selection_missing;
         const items = sel?.items || [];
         if (!items.length) return '';
         const more = (sel.count || 0) - items.length;
@@ -514,11 +535,11 @@ class GalinfReindexField extends HTMLElement {
 
     // Figures header of the block: three markers readable at a glance.
     _tilesHtml() {
-        if (!this._stats) return `<div class="tiles"><div class="tile"><b>—</b><span>${T('STATS_UNAVAILABLE')}</span></div></div>`;
-        const ts = this._stats.last_indexed_at;
+        if (!S.stats) return `<div class="tiles"><div class="tile"><b>—</b><span>${T('STATS_UNAVAILABLE')}</span></div></div>`;
+        const ts = S.stats.last_indexed_at;
         const when = ts ? dateTime(ts) : T('NEVER');
-        const total = this._stats.total ?? 0;
-        const missing = this._stats.missing_thumbs?.count ?? 0;
+        const total = S.stats.total ?? 0;
+        const missing = S.stats.missing_thumbs?.count ?? 0;
         return `
             <div class="tiles">
                 <div class="tile"><b>${num(total)}</b><span>${T('TILE_INDEXED', { n: total })}</span></div>
@@ -563,25 +584,25 @@ class GalinfReindexField extends HTMLElement {
     // Images left without a thumbnail: the gallery serves the original
     // instead.
     _missingHtml() {
-        const m = this._stats?.missing_thumbs;
+        const m = S.stats?.missing_thumbs;
         if (!m || !m.count) return '';
         const items = m.items || [];
-        const locked = this._busy || !!this._shrink;
+        const locked = S.busy || !!S.shrink;
         const off = locked ? 'disabled' : '';
         // Decided by the server: a size to shrink to, the memory to do it,
         // under 100 MP (beyond, listed, not offered).
         const canShrink = (i) => !!i.can_shrink;
         const reducible = items.filter(canShrink);
-        const selected = reducible.filter((i) => this._sel.has(i.image_path));
+        const selected = reducible.filter((i) => S.sel.has(i.image_path));
 
         const rows = items.map((i) => {
             const path = this._esc(i.image_path);
-            const err = this._errors.get(i.image_path);
+            const err = S.errors.get(i.image_path);
             return `
             <li>
                 ${canShrink(i)
                     ? `<input type="checkbox" class="pick" data-path="${path}" ${off}
-                        ${this._sel.has(i.image_path) ? 'checked' : ''}>`
+                        ${S.sel.has(i.image_path) ? 'checked' : ''}>`
                     : '<span class="nopick"></span>'}
                 <span class="name"><span class="path">${path}</span> — ${i.width} × ${i.height}
                 (${this._mp(i.width * i.height)} MP)
@@ -589,7 +610,7 @@ class GalinfReindexField extends HTMLElement {
                 ${canShrink(i) && i.target_width
                     ? `<span class="target">${T('MISSING_TARGET', { width: i.target_width, height: i.target_height })}</span>` : ''}
                 ${i.too_large ? `<span class="err">${T('MISSING_TOO_LARGE')}</span>` : ''}
-                ${this._shrink?.current === i.image_path ? `<span class="doing">${T('SHRINK_DOING')}</span>` : ''}
+                ${S.shrink?.current === i.image_path ? `<span class="doing">${T('SHRINK_DOING')}</span>` : ''}
                 ${err ? `<span class="err">${this._esc(T('SHRINK_FAILED', { reason: err }))}</span>` : ''}</span>
                 ${canShrink(i)
                     ? `<button class="btn risky one" data-path="${path}" ${off}>${T('SHRINK')}</button>` : ''}
@@ -618,11 +639,11 @@ class GalinfReindexField extends HTMLElement {
                 <button id="sel" class="btn risky" ${off || (selected.length ? '' : 'disabled')}>
                     ${T('SHRINK_SELECTION', { n: selected.length })}</button>
             </div>
-            ${this._shrink ? `
+            ${S.shrink ? `
             <div class="prog" role="status">
-                <strong>${T('SHRINK_PROGRESS_TITLE', { n: Math.min(this._shrink.done + 1, this._shrink.total), total: this._shrink.total })}</strong>
-                <span>${T('SHRINK_PROGRESS_TEXT', { n: this._shrink.done })}</span>
-                <div class="bar"><div style="width:${Math.round(this._shrink.done / this._shrink.total * 100)}%"></div></div>
+                <strong>${T('SHRINK_PROGRESS_TITLE', { n: Math.min(S.shrink.done + 1, S.shrink.total), total: S.shrink.total })}</strong>
+                <span>${T('SHRINK_PROGRESS_TEXT', { n: S.shrink.done })}</span>
+                <div class="bar"><div style="width:${Math.round(S.shrink.done / S.shrink.total * 100)}%"></div></div>
             </div>` : ''}` : '';
 
         return `
@@ -642,8 +663,11 @@ class GalinfReindexField extends HTMLElement {
                    with fallbacks: the block follows the admin's light/dark
                    theme and accent color. No color is written in hex below:
                    a hex value does not change with the theme. */
+                /* Width capped: on a wide screen, descriptions keep a
+                   readable line length and buttons stay next to them. */
                 :host {
                     display: block;
+                    max-width: 56rem;
                     --g-fg: var(--foreground, currentColor);
                     --g-primary: var(--primary, #2563eb);
                     --g-on-primary: var(--primary-foreground, #fff);
@@ -679,15 +703,15 @@ class GalinfReindexField extends HTMLElement {
                 .tiles {
                     display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px;
                     background: var(--g-border);
-                    border-bottom: 1px solid var(--g-border);
                 }
+                .notices:not(:empty) { margin-top: .75rem; }
+                .notices > :last-child { margin-bottom: 0; }
                 .tile { padding: .8rem 1rem; background: var(--g-card); }
                 .tile b { display: block; font-size: var(--g-text-lg); font-weight: 600; line-height: 1.3; }
                 .tile span { font-size: var(--g-text-xs); color: var(--g-soft); }
                 .tile.warn b { color: var(--g-warn-fg); }
-                .body { padding: 0 1rem .4rem; }
                 .group h4 {
-                    margin: 1rem 0 .15rem;
+                    margin: 1.25rem 0 .15rem;
                     font-size: var(--g-text-xs); font-weight: 600; letter-spacing: .06em;
                     text-transform: uppercase; color: var(--g-soft);
                 }
@@ -697,6 +721,9 @@ class GalinfReindexField extends HTMLElement {
                     border-top: 1px solid var(--g-border);
                 }
                 .group h4 + .action { border-top: 0; }
+                .body > .group:first-of-type h4 { margin-top: 0; }
+                .body > .group:first-of-type > .action:first-child { border-top: 0; padding-top: 0; }
+                .body > .group:last-child > .action:last-child { padding-bottom: 0; }
                 .chip {
                     flex: none; display: grid; place-items: center;
                     width: 2.25rem; height: 2.25rem; border-radius: 999px;
@@ -756,7 +783,7 @@ class GalinfReindexField extends HTMLElement {
                 .notice.bad { --n: var(--g-danger); --n-fg: var(--g-bad-fg); }
                 .notice.ok { --n: var(--g-success); --n-fg: var(--g-ok-fg); }
                 .notice .title { color: var(--n-fg); font-weight: 600; }
-                .notice.result { margin: 1rem 0 0; }
+                .body > .notice.result { margin: 0 0 1rem; }
                 .notice.result .title { display: block; font-size: var(--g-text-base); }
                 .notice details { margin-top: .25rem; }
                 .notice summary { cursor: pointer; color: var(--g-soft); font-size: var(--g-text-xs); }
@@ -789,6 +816,7 @@ class GalinfReindexField extends HTMLElement {
                     font-size: var(--g-text-sm); line-height: 1.5;
                 }
                 .prog strong { display: block; font-size: var(--g-text-base); }
+                .body > .prog { margin: 0 0 1rem; }
                 .prog .bar {
                     height: 8px; margin-top: .45rem;
                     border-radius: 4px; overflow: hidden;
@@ -829,31 +857,28 @@ class GalinfReindexField extends HTMLElement {
                 .missing .by { display: block; }
                 .missing .doing { display: block; color: var(--g-warn-fg); font-weight: 600; }
             </style>
-            ${this._sqliteHtml()}
-            ${this._captchaHtml()}
-            ${this._routeHtml()}
-            ${this._selectionHtml()}
-            ${this._missingHtml()}
-            ${this._scopeHtml()}
-            <div class="box">
-                ${this._tilesHtml()}
-                <div class="body">
-                    ${this._jobHtml()}
-                    ${this._resultHtml()}
-                    ${this._actionsHtml()}
-                </div>
-            </div>
+            ${this._shows('stats') ? `
+            <div class="box">${this._tilesHtml()}</div>
+            <div class="notices">${this._sqliteHtml()}${this._captchaHtml()}${this._routeHtml()}${
+                this._selectionHtml()}${this._missingHtml()}${this._scopeHtml()}${
+                this._part === 'stats' ? this._resultHtml() : ''}</div>` : ''}
+            ${this._part !== 'stats' ? `
+            <div class="body">
+                ${this._jobHtml()}
+                ${this._resultHtml()}
+                ${this._actionsHtml()}
+            </div>` : ''}
         `;
         this.shadowRoot.querySelectorAll('.act').forEach((btn) => btn.addEventListener('click',
             () => this._run(ACTIONS.find((a) => a.id === btn.dataset.id))));
 
         this.shadowRoot.getElementById('close')?.addEventListener('click', () => {
-            this._result = null;
-            this._render();
+            S.result = null;
+            renderAll();
         });
         this.shadowRoot.getElementById('stop')?.addEventListener('click', () => {
-            if (this._job) this._job.stop = true;
-            this._render();
+            if (S.job) S.job.stop = true;
+            renderAll();
         });
 
         const root = this.shadowRoot;
@@ -863,21 +888,21 @@ class GalinfReindexField extends HTMLElement {
             e.preventDefault();
             window.__GRAV_NAVIGATE(a.getAttribute('href'));
         }));
-        const reducible = () => (this._stats?.missing_thumbs?.items || [])
+        const reducible = () => (S.stats?.missing_thumbs?.items || [])
             .filter((i) => i.can_shrink).map((i) => i.image_path);
         root.querySelectorAll('.pick').forEach((box) => box.addEventListener('change', () => {
-            if (box.checked) this._sel.add(box.dataset.path);
-            else this._sel.delete(box.dataset.path);
-            this._render();
+            if (box.checked) S.sel.add(box.dataset.path);
+            else S.sel.delete(box.dataset.path);
+            renderAll();
         }));
         root.getElementById('all')?.addEventListener('change', (e) => {
-            this._sel = new Set(e.target.checked ? reducible() : []);
-            this._render();
+            S.sel = new Set(e.target.checked ? reducible() : []);
+            renderAll();
         });
         root.querySelectorAll('.one').forEach((btn) => btn.addEventListener('click',
             () => this._shrinkPaths([btn.dataset.path])));
         root.getElementById('sel')?.addEventListener('click',
-            () => this._shrinkPaths(reducible().filter((p) => this._sel.has(p))));
+            () => this._shrinkPaths(reducible().filter((p) => S.sel.has(p))));
     }
 }
 

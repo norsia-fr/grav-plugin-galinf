@@ -1,5 +1,5 @@
 /**
- * Galinf — "Uninstall" custom field of the Maintenance section.
+ * Galinf — custom field of the "Uninstall" section of the Maintenance tab.
  *
  * Deletes what the plugin created on the server and its uninstallation
  * would leave in place: the index and the thumbnails (POST
@@ -111,6 +111,7 @@ class GalinfUninstallField extends HTMLElement {
                 /* Same theme tokens as the "Gallery index" field. */
                 :host {
                     display: block;
+                    max-width: 56rem;
                     --g-border: var(--border, rgba(128, 128, 128, .35));
                     --g-card: var(--card, transparent);
                     --g-muted: var(--muted, rgba(128, 128, 128, .12));
@@ -123,9 +124,11 @@ class GalinfUninstallField extends HTMLElement {
                     --g-ok-fg: color-mix(in oklab, var(--g-success) 74%, var(--g-fg));
                     --g-bad-fg: color-mix(in oklab, var(--g-danger) 62%, var(--g-fg));
                 }
+                /* Sensitive area: a pale red border, so that it is not
+                   mistaken for routine upkeep. */
                 .box {
                     padding: .85rem 1rem;
-                    border: 1px solid var(--g-border);
+                    border: 1px solid color-mix(in srgb, var(--g-danger) 40%, var(--g-border));
                     border-radius: var(--g-radius);
                     background: var(--g-card);
                 }
