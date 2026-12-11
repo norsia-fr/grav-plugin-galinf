@@ -168,6 +168,35 @@ form:
                 weekly: PLUGIN_GALINF.RANDOM_RESHUFFLE_WEEKLY
                 never: PLUGIN_GALINF.RANDOM_RESHUFFLE_NEVER
 
+            target_row_height:
+              type: number
+              size: x-small
+              label: PLUGIN_GALINF.TARGET_ROW_HEIGHT
+              help: PLUGIN_GALINF.TARGET_ROW_HEIGHT_HELP
+              append: px
+              default: 220
+              validate:
+                type: int
+                min: 80
+                max: 600
+
+            gap:
+              type: number
+              size: x-small
+              label: PLUGIN_GALINF.GAP
+              help: PLUGIN_GALINF.GAP_HELP
+              append: px
+              default: 6
+              validate:
+                type: int
+                min: 0
+                max: 40
+
+            section_bar:
+              type: section
+              title: PLUGIN_GALINF.SECTION_BAR
+              underline: true
+
             show_sort_control:
               type: toggle
               label: PLUGIN_GALINF.SHOW_SORT_CONTROL
@@ -209,30 +238,6 @@ form:
                     type: int
                     min: 0
                     max: 400
-
-            target_row_height:
-              type: number
-              size: x-small
-              label: PLUGIN_GALINF.TARGET_ROW_HEIGHT
-              help: PLUGIN_GALINF.TARGET_ROW_HEIGHT_HELP
-              append: px
-              default: 220
-              validate:
-                type: int
-                min: 80
-                max: 600
-
-            gap:
-              type: number
-              size: x-small
-              label: PLUGIN_GALINF.GAP
-              help: PLUGIN_GALINF.GAP_HELP
-              append: px
-              default: 6
-              validate:
-                type: int
-                min: 0
-                max: 40
 
             section_thumbs:
               type: section
