@@ -395,6 +395,58 @@ form:
                   validate:
                     type: bool
 
+            section_buttons:
+              type: section
+              title: PLUGIN_GALINF.SECTION_BUTTONS
+              underline: true
+
+            # One button per setting, lined up in a row (see the field's
+            # file); no label: the name is on the button.
+            btn_slideshow:
+              type: galinf-lightbox-button
+              text: PLUGIN_GALINF.BTN_SLIDESHOW
+              placeholder: PLUGIN_GALINF.BTN_SLIDESHOW_HELP
+              default: 1
+              validate: { type: bool }
+
+            btn_rotate:
+              type: galinf-lightbox-button
+              text: PLUGIN_GALINF.BTN_ROTATE
+              default: 1
+              validate: { type: bool }
+
+            btn_download:
+              type: galinf-lightbox-button
+              text: PLUGIN_GALINF.BTN_DOWNLOAD
+              default: 1
+              validate: { type: bool }
+
+            btn_fullscreen:
+              type: galinf-lightbox-button
+              text: PLUGIN_GALINF.BTN_FULLSCREEN
+              default: 1
+              validate: { type: bool }
+
+            btn_strip:
+              type: galinf-lightbox-button
+              text: PLUGIN_GALINF.BTN_STRIP
+              placeholder: PLUGIN_GALINF.BTN_STRIP_HELP
+              default: 1
+              validate: { type: bool }
+
+            btn_info:
+              type: galinf-lightbox-button
+              text: PLUGIN_GALINF.BTN_INFO
+              placeholder: PLUGIN_GALINF.BTN_INFO_HELP
+              default: 1
+              validate: { type: bool }
+
+            # What hiding the strip or info button does (tooltips are not
+            # seen on touch screens).
+            buttons_hint:
+              type: display
+              content: PLUGIN_GALINF.BTN_HINT
+
             # Shown only while the strip button is on (live, values kept).
             strip_options:
               type: conditional
@@ -413,56 +465,6 @@ form:
                     0: PLUGIN_ADMIN.DISABLED
                   validate:
                     type: bool
-
-            section_buttons:
-              type: section
-              title: PLUGIN_GALINF.SECTION_BUTTONS
-              underline: true
-
-            btn_slideshow:
-              type: toggle
-              label: PLUGIN_GALINF.BTN_SLIDESHOW
-              help: PLUGIN_GALINF.BTN_SLIDESHOW_HELP
-              default: 1
-              options: { 1: PLUGIN_ADMIN.ENABLED, 0: PLUGIN_ADMIN.DISABLED }
-              validate: { type: bool }
-
-            btn_rotate:
-              type: toggle
-              label: PLUGIN_GALINF.BTN_ROTATE
-              default: 1
-              options: { 1: PLUGIN_ADMIN.ENABLED, 0: PLUGIN_ADMIN.DISABLED }
-              validate: { type: bool }
-
-            btn_download:
-              type: toggle
-              label: PLUGIN_GALINF.BTN_DOWNLOAD
-              default: 1
-              options: { 1: PLUGIN_ADMIN.ENABLED, 0: PLUGIN_ADMIN.DISABLED }
-              validate: { type: bool }
-
-            btn_fullscreen:
-              type: toggle
-              label: PLUGIN_GALINF.BTN_FULLSCREEN
-              default: 1
-              options: { 1: PLUGIN_ADMIN.ENABLED, 0: PLUGIN_ADMIN.DISABLED }
-              validate: { type: bool }
-
-            btn_strip:
-              type: toggle
-              label: PLUGIN_GALINF.BTN_STRIP
-              help: PLUGIN_GALINF.BTN_STRIP_HELP
-              default: 1
-              options: { 1: PLUGIN_ADMIN.ENABLED, 0: PLUGIN_ADMIN.DISABLED }
-              validate: { type: bool }
-
-            btn_info:
-              type: toggle
-              label: PLUGIN_GALINF.BTN_INFO
-              help: PLUGIN_GALINF.BTN_INFO_HELP
-              default: 1
-              options: { 1: PLUGIN_ADMIN.ENABLED, 0: PLUGIN_ADMIN.DISABLED }
-              validate: { type: bool }
 
         tab_comments:
           type: tab
