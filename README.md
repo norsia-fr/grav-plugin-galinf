@@ -187,11 +187,20 @@ an **Info** tab to read. Each option explains itself in place.
 With the precomputed shuffle, visitors who type the same starting image in
 the bar see the same images; with a shuffle for each visit, they do not.
 
-Without the admin, copy `user/plugins/galinf/galinf.yaml` to
-`user/config/plugins/galinf.yaml` and edit that copy.
+Without the admin, write the options you change in
+`user/config/plugins/galinf.yaml` (the web server must be able to read it):
+Grav reads it over the plugin's defaults (`user/plugins/galinf/galinf.yaml`,
+where every option is listed), so only the changed keys are needed. Grav
+notices the change by itself. Nothing checks such a file: an out-of-range
+number is brought back within its bounds and an invalid route is ignored
+(the Maintenance tab says so), but a YAML syntax error can break the site.
 
-After changing the scope (templates, source folders, formats) or the
-thumbnail width, run **Run all** in the Maintenance tab.
+After changing which images are indexed (templates, source folders,
+formats, hiding tags) or the thumbnail width, run **Run all** in the
+Maintenance tab, or `bin/plugin galinf reindex` (then
+`bin/plugin galinf purge-thumbs` after a width change). Saving from the
+admin updates the index by itself after a change of templates, source
+folders, formats or hiding tags; a file edited by hand does not.
 
 ![The Comments tab of the plugin settings](https://raw.githubusercontent.com/norsia-fr/grav-plugin-galinf/main/screenshots/admin-settings-comments.png)
 

@@ -11,6 +11,7 @@
     * **Lightbox tab: the toolbar buttons are a row of toggle buttons**, each with the icon and name it has in the lightbox (highlighted = shown), followed by the thumbnail strip's settings.
     * **Maintenance tab**: the figures at the top, then one section each for routine upkeep, rebuilds and uninstalling, with their explanations visible and a readable line length on wide screens. An operation in progress stays visible when you switch tabs and come back. While the figures load, they show "—" instead of "Statistics unavailable".
     * **README: new "Backing up" section**: Grav's site backup already holds everything the plugin needs (comments, settings; index and thumbnails are rebuilt by **Run all**).
+    * **README: settings without the admin** explained: only the changed keys go in `user/config/plugins/galinf.yaml`, nothing checks that file, and after a change of templates, source folders, formats, hiding tags or thumbnail width a reindex has to be run by hand (saving from the admin does it for all but the width).
 3. [](#bugfix)
     * **Spaces around a page route or a template name** in a configuration edited by hand no longer make it match nothing.
 
