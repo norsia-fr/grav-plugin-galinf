@@ -2,8 +2,8 @@
 .galinf-runway  { position: relative; width: 100%; }
 
 /* Bar above the global gallery, fixed at the top of the screen (distance
-   from the top set in the admin, written by the JS): starting image on the
-   left, position in the middle, size and order on the right. Colors
+   from the top set in the admin, written by the JS): show/hide button on the
+   left, starting image, progress and total in the middle, size and order on the right. Colors
    INHERITED from the host theme (its text contrasts with its background by
    definition); background = the page's, worked out by the JS
    (--galinf-bar-bg, followed live when the theme switches light/dark),
@@ -29,7 +29,6 @@
 }
 .galinf-tb-left  { justify-self: start; }
 .galinf-tb-right { justify-self: end; }
-.galinf-start,
 .galinf-mini,
 .galinf-tb-centre {
     white-space: nowrap;
@@ -42,7 +41,8 @@
 }
 /* The starting image: a number to type, underlined. */
 .galinf-start-input {
-    margin: 0 .1em;
+    flex: none;
+    margin: 0;
     padding: 0;
     font: inherit;
     color: inherit;
@@ -57,48 +57,78 @@
     outline: none;
     border-bottom: 1px solid currentColor;
 }
-/* The position: plain text and a mark on a line — nothing to grab. */
+/* The progress: a line and a small flag planted on it with the position —
+   information only: nothing that looks like a slider's handle. Lower than
+   the buttons: the bar's height does not
+   depend on it. */
 .galinf-tb-centre {
     display: flex;
     align-items: center;
-    gap: .4rem;
+    gap: .5rem;
+    min-width: 0;
 }
-.galinf-pos { display: inline-block; text-align: left; }
 .galinf-track {
     position: relative;
-    width: 200px;
+    flex: 0 1 auto;
+    width: 320px;
     max-width: 30vw;
-    height: 14px;
+    min-width: 80px;
+    height: 26px;
 }
-/* Images skipped (before the starting image): dotted; the rest: solid. */
+/* Whole line, light; images skipped (before the starting image): hatched;
+   images seen: solid. */
 .galinf-track::before,
-.galinf-track-skip {
+.galinf-track-skip,
+.galinf-track-seen {
     content: '';
     position: absolute;
-    top: 50%;
-    height: 0;
-    margin-top: -1px;
-    opacity: .4;
+    bottom: 2px;
+    height: 5px;
 }
 .galinf-track::before {
-    left: var(--galinf-skip, 0%);
+    left: 0;
     right: 0;
-    border-top: 2px solid currentColor;
+    background: currentColor;
+    border-radius: 3px;
+    opacity: .16;
 }
 .galinf-track-skip {
     left: 0;
-    border-top: 2px dotted currentColor;
+    background: repeating-linear-gradient(135deg, currentColor 0 2px, transparent 2px 5px);
+    border-radius: 3px 0 0 3px;
+    opacity: .4;
 }
+.galinf-track-seen {
+    background: currentColor;
+    border-radius: 3px;
+    opacity: .6;
+}
+/* The flag: its pole marks the exact position. Theme's text color as
+   background, the bar's background as text color. (on the inner element:
+   the flag itself needs currentColor). */
 .galinf-track-mark {
     position: absolute;
     top: 0;
     bottom: 0;
-    z-index: 2;
     width: 2px;
     margin-left: -1px;
     background: currentColor;
-    border-radius: 1px;
+    cursor: default;
 }
+.galinf-pos {
+    position: absolute;
+    top: 0;
+    left: 100%;
+    padding: 0 5px;
+    font-size: .7rem;
+    font-weight: 600;
+    line-height: 15px;
+    white-space: nowrap;
+    background: currentColor;
+    border-radius: 0 3px 3px 0;
+}
+.galinf-flip .galinf-pos { left: auto; right: 100%; border-radius: 3px 0 0 3px; }
+.galinf-pos > span { color: var(--galinf-bar-bg, Canvas); }
 .galinf-toggle,
 .galinf-size,
 .galinf-sort,
@@ -157,7 +187,6 @@
     box-shadow: 0 0 0 .5rem var(--galinf-bar-bg, Canvas);
     clip-path: inset(-.5rem -.5rem -.5rem 0 round 0 4px 4px 0);
 }
-.galinf-collapsed .galinf-start { display: none; }
 .galinf-collapsed .galinf-tb-centre,
 .galinf-collapsed .galinf-tb-right { visibility: hidden; }
 .galinf-collapsed .galinf-mini { display: inline; }
@@ -167,12 +196,12 @@
    unreadable light text. */
 .galinf-gallery.galinf-dark .galinf-sort { color-scheme: dark; }
 .galinf-gallery.galinf-dark .galinf-sort option { background: #222; color: #eee; }
-/* Narrow screens: starting image and order on the first line, the
-   position on its own line, centred. */
+/* Narrow screens: the buttons on the first line, the progress on its own
+   line, centred. */
 @media (max-width: 640px) {
     .galinf-toolbar { grid-template-columns: auto auto; justify-content: space-between; }
-    .galinf-tb-centre { grid-column: 1 / -1; grid-row: 2; justify-self: center; }
-    .galinf-track { width: 40vw; max-width: 200px; }
+    .galinf-tb-centre { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; justify-content: center; }
+    .galinf-track { flex: 1 1 auto; max-width: 320px; }
 }
 
 .galinf-tile {

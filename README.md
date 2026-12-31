@@ -22,9 +22,9 @@ shortcode, or into a template with a Twig function.
   anti-bot protection: built in, or Cap / Cloudflare Turnstile / Google
   reCAPTCHA through the Form plugin.
 - **A bar above the gallery**, fixed at the top of the screen (or reduced
-  to a small tab): the image the gallery starts at (type another number),
-  the position of the image being viewed ("Image 1,240 of 5,432"), three
-  thumbnail sizes, and the order: default (date, or the manual page order
+  to a small tab): a progress bar, from the image the gallery starts at
+  (type another number) to the total, with a small flag giving the position
+  of the image being viewed; three thumbnail sizes; and the order: default (date, or the manual page order
   set in the admin), random, comment date or number of comments, with a
   button for the direction.
 - **Animated GIFs** animate in the gallery.

@@ -1,3 +1,10 @@
+# v3.3.0
+## 12/31/2026
+
+1. [](#improved)
+    * **A real progress bar above the gallery.** In the middle of the bar: the number of the image the gallery starts at (still the field to type in), the progress line, and the total. A small flag on the line gives the position of the image being viewed. The line is hatched for the images skipped before the starting one, solid for those already seen, light for the rest. It remains information only: nothing to grab.
+    * **The position moves image by image**, no longer row by row, and reaches the last image at the bottom of the gallery (it used to stop at the first image of the top row on screen).
+
 # v3.2.1
 ## 12/31/2026
 

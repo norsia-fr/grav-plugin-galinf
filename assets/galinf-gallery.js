@@ -227,7 +227,7 @@
 
     var startPos = 1;          // position of the first image (start= of the feed)
     var toolbar = null, toggleBtn = null, startInput = null, mini = null;
-    var posNow = null, track = null, trackSkip = null, trackMark = null;
+    var posNow = null, posText = null, totalNow = null, track = null, trackSkip = null, trackSeen = null, trackMark = null;
     var sizeBtn = null, sortSelect = null, dirBtn = null;
     var barTop = 0, collapsed = false;
     // Direction kept when going through "random" and back (manual page
@@ -251,14 +251,6 @@
       });
       return svg;
     }
-    /* Text of a template split around its markers: "Start at {pos}" →
-       ['Start at ', pos, ''] — the word order stays the translators'. */
-    function split(key, params, marks) {
-      var txt = t(key, params), out = [], re = new RegExp('[' + marks.join('') + ']', 'g'), last = 0, m;
-      while ((m = re.exec(txt))) { out.push(txt.slice(last, m.index), m[0]); last = re.lastIndex; }
-      out.push(txt.slice(last));
-      return out;
-    }
     function span(cls) { var s = document.createElement('span'); s.className = cls; return s; }
     function button(cls) {
       var b = document.createElement('button');
@@ -273,13 +265,11 @@
       barTop = Math.max(0, parseInt(root.dataset.barTop, 10) || 0);
       toolbar.style.top = barTop + 'px';
 
-      // Left: [≡], then "Start at [1]" (or, bar hidden, "55 / 179").
+      // Left: [≡] (and, bar hidden, "55 / 179").
       var left = span('galinf-tb-left');
       toggleBtn = button('galinf-toggle');
       toggleBtn.appendChild(icon([[2, 2, 16, 2], [2, 7, 16, 2], [2, 12, 16, 2]]));
       left.appendChild(toggleBtn);
-      var startBox = document.createElement('label');
-      startBox.className = 'galinf-start';
       startInput = document.createElement('input');
       startInput.type = 'text';
       startInput.className = 'galinf-start-input';
@@ -287,18 +277,33 @@
       startInput.autocomplete = 'off';
       startInput.value = i18n.num(1);
       startInput.style.width = '4ch';   // until the total is known (setTotal)
+      startInput.title = t('START_FIELD');
       startInput.setAttribute('aria-label', t('START_FIELD'));
-      split('START', { pos: '\u0001' }, ['\u0001']).forEach(function (p) {
-        startBox.appendChild(p === '\u0001' ? startInput : document.createTextNode(p));
-      });
-      left.appendChild(startBox);
       mini = span('galinf-mini');
       left.appendChild(mini);
       toolbar.appendChild(left);
 
-      // Centre: "Image 55 ───|─── of 179" (filled in once the total is known).
+      // Centre: "[1] ━━━|55──── 179": the starting image (the only field),
+      // the progress with the position on it, the total. Shown once the
+      // total is known (setTotal).
       var centre = span('galinf-tb-centre');
       centre.style.visibility = 'hidden';
+      track = span('galinf-track');
+      track.setAttribute('role', 'img');       // its label: "55 / 179"
+      trackSkip = span('galinf-track-skip');   // images before the start
+      trackSeen = span('galinf-track-seen');   // from the start to the position
+      trackMark = span('galinf-track-mark');
+      posNow = span('galinf-pos');
+      posText = span('galinf-pos-text');
+      posNow.appendChild(posText);
+      trackMark.appendChild(posNow);
+      track.appendChild(trackSkip);
+      track.appendChild(trackSeen);
+      track.appendChild(trackMark);
+      totalNow = span('galinf-total');
+      centre.appendChild(startInput);
+      centre.appendChild(track);
+      centre.appendChild(totalNow);
       toolbar.appendChild(centre);
 
       // Right: size, then order (criterion + direction).
@@ -775,7 +780,7 @@
 
     /* ---- position in the bar: the image at the top of the screen, just
        under the bar, counted from the start of the order — a gallery
-       started at image 2,500 shows 2,500 first. Information only: the mark
+       started at image 2,500 shows 2,500 first. Information only: the flag
        follows the scroll, nothing there can be grabbed. ---- */
     var posKey = '', swapPending = false;
     /* Rank of the first image whose bottom is below `line` (px from the
@@ -794,50 +799,65 @@
       return toolbar.getBoundingClientRect().bottom - runway.getBoundingClientRect().top;
     }
     function pct(p) { return total > 1 ? (Math.min(p, total) - 1) / (total - 1) * 100 : 0; }
+    /* Rank of the image at the bar, for the position only: counted across
+       each row as it goes by (not row by row), and over the last screenful
+       the line slides from the bar down to the bottom of the screen — the
+       last image is reached exactly at the end of the gallery, without a
+       jump. */
+    function currentRank() {
+      var r = runway.getBoundingClientRect(), top = toolbar.getBoundingClientRect().bottom;
+      var line = top - r.top, view = window.innerHeight - top;
+      if (!hasMore && view > 0) {
+        var left = r.bottom - window.innerHeight;       // still to scroll
+        var span = Math.min(view, r.height - view);     // short gallery: all of it
+        line += view * (span > 0 ? 1 - Math.max(0, Math.min(1, left / span)) : 1);
+      }
+      var a = itemAt(line), b = a, y = items[a].y;
+      while (a > 0 && items[a - 1].y === y) a--;
+      while (b < items.length - 1 && items[b + 1].y === y) b++;
+      var part = Math.max(0, Math.min(1, (line - y) / (items[a].h + gap)));
+      return Math.min(b, a + Math.floor(part * (b - a + 1)));
+    }
+    var flagLen = 0, flagW = 0;
     function renderPosition() {
       if (!posNow || swapPending || !items.length || !(total > 0)) return;
-      var pos = Math.min(startPos + itemAt(barLine()), total);
-      var key = pos + ':' + total + ':' + startPos;
+      var pos = Math.min(startPos + currentRank(), total);
+      var trackW = track.clientWidth;
+      var key = pos + ':' + total + ':' + startPos + ':' + trackW;
       if (key === posKey) return;
       posKey = key;
-      posNow.textContent = i18n.num(pos);
-      trackSkip.style.width = pct(startPos) + '%';
-      track.style.setProperty('--galinf-skip', pct(startPos) + '%');
-      trackMark.style.left = pct(pos) + '%';
-      mini.textContent = t('POSITION_SHORT', { pos: pos, total: total });
+      posText.textContent = i18n.num(pos);
+      var from = pct(startPos), to = pct(pos);
+      trackSkip.style.width = from + '%';
+      trackSeen.style.left = from + '%';
+      trackSeen.style.width = Math.max(0, to - from) + '%';
+      trackMark.style.left = to + '%';
+      // The flag flies to the right of its pole, or to the left where it
+      // would go past the end of the line. Measured only when the number of
+      // characters changes (digits all have the same width).
+      if (posText.textContent.length !== flagLen || !flagW) {
+        flagLen = posText.textContent.length;
+        flagW = posNow.offsetWidth;
+      }
+      trackMark.classList.toggle('galinf-flip', to / 100 * trackW + flagW > trackW);
+      var label = t('POSITION_SHORT', { pos: pos, total: total });
+      mini.textContent = label;
+      track.setAttribute('aria-label', label);
     }
 
-    /* Total known (first batch): "Image [55] ───|─── of 5,432". Rebuilt
-       on each new order (the total of a commented order is smaller). */
+    /* Total known (first batch), and again on each new order (the total of
+       a commented order is smaller). */
     function setTotal(n) {
       total = n;
       if (!toolbar) return;
-      var centre = toolbar.querySelector('.galinf-tb-centre');
-      centre.textContent = '';
-      split('POSITION', { pos: '\u0001', bar: '\u0002', total: n }, ['\u0001', '\u0002']).forEach(function (p) {
-        if (p === '\u0001') {
-          posNow = span('galinf-pos');
-          // Width of the largest number: the text does not jitter.
-          posNow.style.minWidth = i18n.num(n).length + 'ch';
-          centre.appendChild(posNow);
-        } else if (p === '\u0002') {
-          track = span('galinf-track');
-          track.setAttribute('aria-hidden', 'true');
-          trackSkip = span('galinf-track-skip');   // images before the start
-          trackMark = span('galinf-track-mark');
-          track.appendChild(trackSkip);
-          track.appendChild(trackMark);
-          centre.appendChild(track);
-        } else if (p !== '') {
-          centre.appendChild(document.createTextNode(p));
-        }
-      });
+      totalNow.textContent = i18n.num(n);
+      // Width of the largest number: the bar does not move with the start.
       startInput.style.width = (i18n.num(n).length + 1) + 'ch';
-      centre.style.visibility = '';
+      toolbar.querySelector('.galinf-tb-centre').style.visibility = '';
       posKey = '';
     }
 
-    /* "Start at": typed number applied after a short pause (so that
+    /* Starting image: typed number applied after a short pause (so that
        typing "2500" does not start the gallery at 2, 25 and 250 first),
        or at once with Enter. The same number again with Enter: back to the
        top of the gallery. */
