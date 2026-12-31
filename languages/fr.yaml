@@ -400,6 +400,7 @@ ICU:
       SIZE_LARGE: "grande"
       LOADING: "Chargement…"
       UNAVAILABLE: "La galerie est momentanément indisponible."
+      NO_PREVIEW: "La galerie ne peut pas s'afficher dans l'aperçu. Ouvrez la page dans un onglet du navigateur pour la voir."
       COUNT: "{seen} / {total} images"
       COUNT_WAITING: "{seen} / {total} images — chargement…"
       CLOSE: "Fermer"

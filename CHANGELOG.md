@@ -1,3 +1,9 @@
+# v3.2.1
+## 12/31/2026
+
+1. [](#bugfix)
+    * **Page preview of Admin2 2.2.40 or later**: the gallery says that it cannot be shown there and to open the page in a browser tab, instead of staying empty. That preview is now kept apart from the site, so the browser refuses it the list of images. Nothing changes on the site itself.
+
 # v3.2.0
 ## 12/12/2026
 

@@ -164,6 +164,13 @@
     // Not a container written by the plugin (no runway, or a feed that is
     // not on this site): left alone.
     if (!runway || !feed) return;
+    // Page without an origin of its own: Admin2's page preview (2.2.40+, an
+    // iframe sandboxed without allow-same-origin). The browser refuses it
+    // the feed and the lightbox's modules: say so instead of asking forever.
+    if (window.origin === 'null') {
+      if (status) status.textContent = t('NO_PREVIEW');
+      return;
+    }
     /* ---- bar above the global gallery (if enabled), always fixed:
          [≡] Start at [1]      Image 55 ───|──────── of 179      [▫▪■] [Default ▾] [↓]
        - [≡] hides the bar down to a small tab: [≡] 55 / 179;
