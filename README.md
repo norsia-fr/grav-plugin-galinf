@@ -24,9 +24,9 @@ shortcode, or into a template with a Twig function.
 - **A bar above the gallery**, fixed at the top of the screen (or reduced
   to a small tab): a progress bar, from the image the gallery starts at
   (type another number) to the total, with a small flag giving the position
-  of the image being viewed; three thumbnail sizes; and the order: default (date, or the manual page order
-  set in the admin), random, comment date or number of comments, with a
-  button for the direction.
+  of the image being viewed; three thumbnail sizes; and the order: default
+  (date, or the manual page order set in the admin), random, comment date
+  or number of comments, with a button for the direction.
 - **Animated GIFs** animate in the gallery.
 - **Choose an article's images** by listing them in the shortcode, or
   **hide an image with a simple tag**, without deleting it.
