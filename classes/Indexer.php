@@ -341,12 +341,6 @@ class Indexer
     }
 
     /**
-     * Does the page, or one of its ancestors, carry an access rule (`access:`
-     * in its header, read by the login plugin)? Ancestors are checked in
-     * every case, whether login's `parent_acl` option is on or not: when in
-     * doubt, nothing is exposed.
-     */
-    /**
      * Is this folder inside the site's pages folder (`page://`, normally
      * user/pages/)? Compared on real paths, so neither `..` nor a symbolic
      * link pointing elsewhere can get around it.
@@ -365,12 +359,6 @@ class Indexer
     }
 
     /**
-     * The page's own "routable" flag, as Grav sets it: the `routable` header,
-     * otherwise false for a modular sub-page. NOT `$page->routable()`, which
-     * also requires the page to be published right now: an article scheduled
-     * for later would never be indexed in advance.
-     */
-    /**
      * Does the page have its own file (`item.md`, `item.fr.md`…) in the
      * language the pages were built for? The core builds a page for every
      * folder, file or not, and marks those without one non-routable — a
@@ -382,6 +370,12 @@ class Indexer
         return $page->exists();
     }
 
+    /**
+     * The page's own "routable" flag, as Grav sets it: the `routable` header,
+     * otherwise false for a modular sub-page. NOT `$page->routable()`, which
+     * also requires the page to be published right now: an article scheduled
+     * for later would never be indexed in advance.
+     */
     private static function reachable(PageInterface $page): bool
     {
         $header = $page->header();
@@ -392,6 +386,12 @@ class Indexer
         return !$page->modularTwig();
     }
 
+    /**
+     * Does the page, or one of its ancestors, carry an access rule (`access:`
+     * in its header, read by the login plugin)? Ancestors are checked in
+     * every case, whether login's `parent_acl` option is on or not: when in
+     * doubt, nothing is exposed.
+     */
     public static function isProtected(PageInterface $page): bool
     {
         for ($p = $page, $guard = 0; $p !== null && $guard < 50; $p = $p->parent(), $guard++) {
